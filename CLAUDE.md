@@ -66,6 +66,7 @@ Delegation rules:
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
+| `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |
 | `scripts/` | One-off scripts: `download_ai_act.py`, `corpus_diff.py` |
 | `tests/` | pytest tests |
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |

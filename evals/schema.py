@@ -25,7 +25,7 @@ GOLDEN_V0_PATH = GOLDEN_DIR / "v0.yaml"
 # Chunk ids written inside free text, e.g. "anx-III-4-a" in "anx-III-4-a; rec-53".
 # Ids start with a number (rec-18, art-5-1-f) or a Roman numeral (anx-III-4-a), so words
 # such as "art-based" are not mistaken for chunk ids.
-_CHUNK_ID_IN_TEXT = re.compile(r"\b(?:rec-\d+|art-\d+[a-z]?|anx-[IVXL]+)(?:-[A-Za-z0-9]+)*\b")
+_CHUNK_ID_IN_TEXT = re.compile(r"\b(?:rec-\d+|art-\d+[a-z]*|anx-[IVXL]+)(?:-[A-Za-z0-9]+)*\b")
 
 
 class ReviewStatus(StrEnum):
