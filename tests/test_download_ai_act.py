@@ -103,3 +103,22 @@ def test_download_skips_request_when_target_exists(
 
     assert result == target
     assert target.read_bytes() == b"original"
+
+
+def test_fetch_html_requests_the_given_celex_id(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    urls: list[str] = []
+
+    def fake_get(url: str, *args: Any, **kwargs: Any) -> httpx2.Response:
+        urls.append(url)
+        body = "Article\N{NO-BREAK SPACE}5".encode()
+        return httpx2.Response(200, content=body, request=httpx2.Request("GET", url))
+
+    monkeypatch.setattr(script.httpx2, "get", fake_get)
+
+    for celex_id in script.DOCUMENTS:
+        script.fetch_html(celex_id)
+
+    base = "https://publications.europa.eu/resource/celex/"
+    assert urls == [f"{base}32024R1689", f"{base}02024R1689-20260727"]

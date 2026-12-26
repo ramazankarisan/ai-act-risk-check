@@ -11,7 +11,7 @@ import re
 from bs4 import BeautifulSoup, Tag
 from bs4.element import NavigableString
 
-from ai_act_check.markup import child_tags, element_text, has_class
+from ai_act_check.markup import child_tags, clean_text, element_text, has_class
 
 ARTICLE_ELEMENT_ID = re.compile(r"^art_\d+[a-z]*$")  # inserted articles: "art_4a"
 ANNEX_ELEMENT_ID = re.compile(r"^anx_[IVXL]+$")
@@ -103,11 +103,27 @@ def _paragraph_parts(element: Tag) -> tuple[str, Tag]:
 
 
 def _oj_blocks(soup: BeautifulSoup, element: Tag) -> list[Tag]:
-    """Convert the content of an element into OJ blocks: text paragraphs and point tables."""
-    block_children = [c for c in child_tags(element) if c.name in {"p", "div"}]
-    if not block_children:  # only text and inline tags
-        return [_text_block(soup, element_text(element))]
-    return [block for child in block_children for block in _oj_block(soup, child)]
+    """Convert the content of an element into OJ blocks: text paragraphs and point tables.
+
+    Text and inline tags between the blocks are kept as text blocks of their own.
+    """
+    blocks: list[Tag] = []
+    loose: list[str] = []
+
+    def flush() -> None:
+        text = clean_text(" ".join(loose))
+        if text:
+            blocks.append(_text_block(soup, text))
+        loose.clear()
+
+    for child in element.children:
+        if isinstance(child, Tag) and child.name in {"p", "div"}:
+            flush()
+            blocks += _oj_block(soup, child)
+        else:
+            loose.append(child.get_text(" "))
+    flush()
+    return blocks
 
 
 def _oj_block(soup: BeautifulSoup, element: Tag) -> list[Tag]:
@@ -183,9 +199,11 @@ def _convert_annex(soup: BeautifulSoup, annex: Tag) -> None:
         elif child.name == "div" and not _is_point(child) and numbered:
             owner = _append_item(soup, annex, numbered.group(1), numbered.group(2))
         else:
-            nested = owner is not None and (_is_point(child) or has_class(child, "list"))
-            target = owner if nested and owner is not None else annex
-            target.extend(_oj_block(soup, child))
+            belongs_to_item = _is_point(child) or has_class(child, "list")
+            if owner is None or not belongs_to_item:
+                annex.extend(_oj_block(soup, child))
+            else:
+                owner.extend(_oj_block(soup, child))
 
 
 def _append_item(soup: BeautifulSoup, annex: Tag, label: str, text: str) -> Tag:

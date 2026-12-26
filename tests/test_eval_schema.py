@@ -144,6 +144,13 @@ def test_load_golden_unknown_chunk_id_in_source_raises(tmp_path: Path) -> None:
     assert "art-999-1" in str(excinfo.value)
 
 
+def test_load_golden_unknown_lettered_article_in_source_raises(tmp_path: Path) -> None:
+    path = _write(tmp_path, _case_yaml(case_id="case-src", source="art-4a-1"))
+
+    with pytest.raises(ValueError, match="art-4a-1"):
+        load_golden(path, chunk_ids=CHUNK_IDS)
+
+
 def test_load_golden_known_chunk_id_with_free_text_in_source_passes(tmp_path: Path) -> None:
     path = _write(tmp_path, _case_yaml(source="art-5-1-c; Commission guidelines"))
 

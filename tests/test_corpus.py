@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from ai_act_check.corpus import (
     CONSOLIDATED_HTML_PATH,
@@ -62,7 +62,18 @@ def test_articles_are_1_to_113_plus_inserted(chunks: list[Chunk]) -> None:
 
 def test_oj_version_has_113_articles_and_13_annexes(oj_chunks: list[Chunk]) -> None:
     assert len({c.article for c in oj_chunks if c.kind == "article"}) == 113
-    assert len({c.annex for c in oj_chunks if c.kind == "annex"}) == 13
+    assert {c.annex for c in oj_chunks if c.kind == "annex"} == {
+        *("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII")
+    }
+
+
+def test_oj_version_keeps_its_chunk_ids(oj_chunks: list[Chunk]) -> None:
+    ids = [c.chunk_id for c in oj_chunks]
+    points = {c.point for c in oj_chunks if c.article == "5" and c.paragraph == "1" and c.point}
+
+    assert len(ids) == len(set(ids))
+    assert points == set("abcdefgh")
+    assert {"art-4", "art-43-1-sub2-a", "art-10-5-f", "anx-I-A-1", "anx-VII-3-1-a"} <= set(ids)
 
 
 def test_annex_count_is_14(chunks: list[Chunk]) -> None:
@@ -208,11 +219,12 @@ def test_footnote_marker_is_removed(by_id: dict[str, Chunk], oj_chunks: list[Chu
 
     assert "2016/943 of the European Parliament and of the Council;" in oj_text
     assert "(57)" not in oj_text
+    assert "(57)" not in text
     assert "2016/943 of the European Parliament and of the Council;" in text
 
 
 def test_no_footnote_or_amendment_marker_is_left(chunks: list[Chunk]) -> None:
-    marked = [c.chunk_id for c in chunks if re.search(r"\(\^|\*\d|[▼►◄]|——", c.text)]
+    marked = [c.chunk_id for c in chunks if re.search(r"\(\^|\(\)|\*\d|[▼►◄]|——", c.text)]
 
     assert marked == []
 
@@ -260,6 +272,11 @@ def _words(text: str) -> Counter[str]:
     return Counter(re.findall(r"\w+", text.lower()))
 
 
+def _tokens(text: str) -> Counter[str]:
+    """Count lower-case words and every single punctuation mark."""
+    return Counter(re.findall(r"\w+|[^\w\s]", text.lower()))
+
+
 def _unit_key(chunk: Chunk) -> str:
     """Return the OJ element id of the recital, article or annex a chunk belongs to."""
     if chunk.kind == "recital":
@@ -277,21 +294,28 @@ def _words_per_unit(chunks: list[Chunk]) -> dict[str, Counter[str]]:
     return chunk_words
 
 
-def test_every_consolidated_word_appears_in_its_units_chunks(chunks: list[Chunk]) -> None:
-    # Reads the raw file, not the converted markup, so words lost in the conversion show up.
+def _source_tokens(unit: Tag) -> Counter[str]:
+    """Count the tokens of a raw unit, without the empty "()" left by a removed footnote ref."""
+    return _tokens(re.sub(r"\(\s*\)", "", element_text(unit)))
+
+
+def test_every_consolidated_token_appears_in_its_units_chunks(chunks: list[Chunk]) -> None:
+    # Reads the raw file, not the converted markup, so text lost in the conversion shows up.
     soup = BeautifulSoup(CONSOLIDATED_HTML_PATH.read_bytes(), "lxml")
     not_chunk_text = (
         '.modref, .title-article-norm, .eli-title, .title-annex-1, .title-annex-2, a[href^="#E0"]'
     )
     for element in soup.select(not_chunk_text):
         element.decompose()
-    chunk_words = _words_per_unit(chunks)
+    chunk_tokens: dict[str, Counter[str]] = {}
+    for chunk in chunks:
+        chunk_tokens.setdefault(_unit_key(chunk), Counter()).update(_tokens(chunk.text))
 
     units = soup.find_all("div", id=re.compile(r"^(art_\d+[a-z]*|anx_[IVXL]+)$"))
     lost = {
         str(unit["id"]): missing
         for unit in units
-        if (missing := _words(element_text(unit)) - chunk_words.get(str(unit["id"]), Counter()))
+        if (missing := _source_tokens(unit) - chunk_tokens.get(str(unit["id"]), Counter()))
     }
 
     assert len(units) == 119 + 14
