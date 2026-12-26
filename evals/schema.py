@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from ai_act_check.corpus import RAW_HTML_PATH, parse_regulation
+from ai_act_check.corpus import load_corpus
 from ai_act_check.risk import RiskClass
 
 __all__ = ["GoldenCase", "Prediction", "ReviewStatus", "RiskClass", "load_golden"]
@@ -25,7 +25,7 @@ GOLDEN_V0_PATH = GOLDEN_DIR / "v0.yaml"
 # Chunk ids written inside free text, e.g. "anx-III-4-a" in "anx-III-4-a; rec-53".
 # Ids start with a number (rec-18, art-5-1-f) or a Roman numeral (anx-III-4-a), so words
 # such as "art-based" are not mistaken for chunk ids.
-_CHUNK_ID_IN_TEXT = re.compile(r"\b(?:rec-\d+|art-\d+|anx-[IVXL]+)(?:-[A-Za-z0-9]+)*\b")
+_CHUNK_ID_IN_TEXT = re.compile(r"\b(?:rec-\d+|art-\d+[a-z]?|anx-[IVXL]+)(?:-[A-Za-z0-9]+)*\b")
 
 
 class ReviewStatus(StrEnum):
@@ -75,9 +75,9 @@ class Prediction(BaseModel):
 
 
 @cache  # parse the corpus once per process; later calls return the stored result
-def corpus_chunk_ids(html_path: Path = RAW_HTML_PATH) -> frozenset[str]:
+def corpus_chunk_ids() -> frozenset[str]:
     """Return every chunk id in the corpus, parsed from the committed raw HTML."""
-    return frozenset(chunk.chunk_id for chunk in parse_regulation(html_path.read_bytes()))
+    return frozenset(chunk.chunk_id for chunk in load_corpus())
 
 
 def load_golden(path: Path = GOLDEN_V0_PATH, chunk_ids: Set[str] | None = None) -> list[GoldenCase]:
@@ -131,16 +131,21 @@ def check_no_overlap(cases: list[GoldenCase]) -> None:
         raise ValueError(f"chunk ids both expected and acceptable per case: {overlap}")
 
 
+def source_chunk_ids(case: GoldenCase) -> set[str]:
+    """Return the chunk ids written inside the case's source text."""
+    return set(_CHUNK_ID_IN_TEXT.findall(case.source))
+
+
+def named_chunk_ids(case: GoldenCase) -> set[str]:
+    """Return every chunk id a case names: expected, acceptable and inside its source text."""
+    return {*case.expected_articles, *case.acceptable_articles, *source_chunk_ids(case)}
+
+
 def check_chunk_ids(cases: list[GoldenCase], known: Set[str]) -> None:
     """Raise `ValueError` if a case names a chunk id that is not in `known`."""
     unknown: dict[str, list[str]] = {}
     for case in cases:
-        named = (
-            set(case.expected_articles)
-            | set(case.acceptable_articles)
-            | set(_CHUNK_ID_IN_TEXT.findall(case.source))
-        )
-        missing = sorted(named - known)
+        missing = sorted(named_chunk_ids(case) - known)
         if missing:
             unknown[case.id] = missing
     if unknown:

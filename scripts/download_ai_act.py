@@ -1,8 +1,11 @@
-"""Download the English text of the EU AI Act (Regulation (EU) 2024/1689) once.
+"""Download the English texts of the EU AI Act (Regulation (EU) 2024/1689) once.
 
-EUR-Lex's HTML page sits behind a bot-protection challenge, so the file is fetched from the
+Two versions are needed: the 2024 Official Journal text (recitals) and the consolidated text
+in force since 2026-07-27 (articles and annexes).
+
+EUR-Lex's HTML pages sit behind a bot-protection challenge, so the files are fetched from the
 Publications Office CELLAR service, the official machine-readable source for the same
-document. Chunks still cite the human-readable EUR-Lex page (`corpus.SOURCE_URL`).
+documents. Chunks still cite the human-readable EUR-Lex pages.
 """
 
 import hashlib
@@ -10,20 +13,26 @@ from pathlib import Path
 
 import httpx2
 
-from ai_act_check.corpus import CELEX_ID, RAW_HTML_PATH
+from ai_act_check.corpus import (
+    CELEX_ID,
+    CONSOLIDATED_CELEX_ID,
+    CONSOLIDATED_HTML_PATH,
+    RAW_HTML_PATH,
+)
 
-CELLAR_URL = f"https://publications.europa.eu/resource/celex/{CELEX_ID}"
+CELLAR_URL = "https://publications.europa.eu/resource/celex/"
+DOCUMENTS = {CELEX_ID: RAW_HTML_PATH, CONSOLIDATED_CELEX_ID: CONSOLIDATED_HTML_PATH}
 TIMEOUT_SECONDS = 60.0
 EXPECTED_MARKER = "Article 5".encode()  # EUR-Lex uses a non-breaking space
 
 
-def fetch_html(url: str = CELLAR_URL) -> bytes:
-    """Fetch the English XHTML of the act via CELLAR content negotiation.
+def fetch_html(celex_id: str) -> bytes:
+    """Fetch the English XHTML of a document via CELLAR content negotiation.
 
     Raises `ValueError` if the response is not a complete document, e.g. an empty body.
     """
     response = httpx2.get(
-        url,
+        f"{CELLAR_URL}{celex_id}",
         timeout=TIMEOUT_SECONDS,
         follow_redirects=True,
         headers={
@@ -41,8 +50,8 @@ def fetch_html(url: str = CELLAR_URL) -> bytes:
     return response.content
 
 
-def download(target: Path = RAW_HTML_PATH) -> Path:
-    """Save the act's HTML to `target`, skipping the download if the file already exists.
+def download(celex_id: str, target: Path) -> Path:
+    """Save the document's HTML to `target`, skipping the download if the file already exists.
 
     Returns the path of the (existing or newly written) file.
     """
@@ -50,7 +59,7 @@ def download(target: Path = RAW_HTML_PATH) -> Path:
         print(f"Already downloaded, skipping: {target}")
         return target
 
-    content = fetch_html()
+    content = fetch_html(celex_id)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(content)
     sha256 = hashlib.sha256(content).hexdigest()
@@ -59,4 +68,5 @@ def download(target: Path = RAW_HTML_PATH) -> Path:
 
 
 if __name__ == "__main__":
-    download()
+    for document_id, path in DOCUMENTS.items():
+        download(document_id, path)
