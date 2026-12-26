@@ -9,7 +9,7 @@ Chunking rules:
   `MAX_PARAGRAPH_CHARS` that contains points is split by point (`art-5-1-f`); each point
   chunk starts with the paragraph's lead-in text so it stays understandable on its own.
   Text after the last point becomes its own chunk (`art-5-1-rest`). Articles without
-  numbered paragraphs use `pt` to mark points (`art-3-pt-12`) or are one chunk (`art-4`).
+  numbered paragraphs use `pt` to mark points (`art-3-pt-12`) or are one chunk (`art-87`).
 - Annexes: one chunk per point; points with sub-points are split by sub-point
   (`anx-III-4-a`). Annex sections and numbered headings become part of the id
   (`anx-VIII-A-1`, `anx-X-1-a`). Unlabelled items get a position number and
