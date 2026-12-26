@@ -89,6 +89,14 @@ def test_golden_impact_reports_changed_text() -> None:
     assert rows == ["| c1 | `art-6-1` | acceptable | text changed |"]
 
 
+def test_golden_impact_reports_new_chunk_id() -> None:
+    new = by_id([chunk("art-4-1", "text")])
+
+    rows = golden_impact([case(["art-4-1"], "guideline")], {}, new)
+
+    assert rows == ["| c1 | `art-4-1` | expected | new chunk id |"]
+
+
 def test_golden_impact_skips_unaffected_chunk() -> None:
     chunks = by_id([chunk("art-6-1", "same")])
 

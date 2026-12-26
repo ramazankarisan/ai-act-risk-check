@@ -16,8 +16,8 @@ are not listed. The consolidated text has no recitals, so both sides use the 202
 
 | case | chunk id | used in | effect |
 |---|---|---|---|
-| minimal-001 | `art-4` | acceptable | removed |
-| minimal-002 | `art-4` | acceptable | removed |
+| minimal-001 | `art-4-1` | acceptable | new chunk id |
+| minimal-002 | `art-4-1` | acceptable | new chunk id |
 
 ## Removed
 

@@ -57,7 +57,9 @@ def golden_impact(cases: Sequence[GoldenCase], old: Chunks, new: Chunks) -> list
         for chunk_id in sorted(named_chunk_ids(case)):
             if chunk_id not in new:
                 effect = "removed"
-            elif chunk_id not in old or old[chunk_id].text != new[chunk_id].text:
+            elif chunk_id not in old:
+                effect = "new chunk id"
+            elif old[chunk_id].text != new[chunk_id].text:
                 effect = "text changed"
             else:
                 continue

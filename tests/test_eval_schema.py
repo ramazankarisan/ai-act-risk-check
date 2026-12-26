@@ -265,8 +265,8 @@ def test_committed_v0_acceptable_articles() -> None:
     assert acceptable == {
         "prohibited-003": ["art-3-pt-39"],
         "unclear-002": ["art-50-3"],
-        "minimal-001": ["art-4"],
-        "minimal-002": ["art-4"],
+        "minimal-001": ["art-4-1"],
+        "minimal-002": ["art-4-1"],
     }
 
 

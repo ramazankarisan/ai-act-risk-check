@@ -149,7 +149,7 @@ cases:
       forecast to plan baking.
     expected_class: minimal
     expected_articles: [art-95-1]
-    acceptable_articles: [art-4]
+    acceptable_articles: [art-4-1]
     should_flag: false
     source: >-
       Not an Art. 5 practice, not in Annex III, no Art. 50 duty; no decision about people.
@@ -157,7 +157,7 @@ cases:
     review_status: changed
     notes: >-
       No prohibited practice, no Annex III area and no transparency duty. The answer should
-      cite art-95-1: only voluntary codes of conduct apply. Citing art-4 (AI literacy, which
+      cite art-95-1: only voluntary codes of conduct apply. Citing art-4-1 (AI literacy, which
       applies to providers and deployers of every AI system) is also correct.
 
   - id: minimal-002
@@ -167,7 +167,7 @@ cases:
       customer emails.
     expected_class: minimal
     expected_articles: [art-95-1]
-    acceptable_articles: [art-4]
+    acceptable_articles: [art-4-1]
     should_flag: false
     source: >-
       Not an Art. 5 practice, not in Annex III, no Art. 50 duty. Only voluntary codes of conduct
@@ -176,7 +176,7 @@ cases:
     notes: >-
       A spam filter makes no decision about people in a listed area and does not interact
       with them. The answer should cite art-95-1: only voluntary codes of conduct apply.
-      Citing art-4 (AI literacy, which applies to providers and deployers of every AI system)
+      Citing art-4-1 (AI literacy, which applies to providers and deployers of every AI system)
       is also correct.
 
   # --- unclear ----------------------------------------------------------------------------
