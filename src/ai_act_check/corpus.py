@@ -1,4 +1,7 @@
-"""Parse the EU AI Act (Regulation (EU) 2024/1689) OJ HTML into citable chunks.
+"""Parse the EU AI Act (Regulation (EU) 2024/1689) into citable chunks.
+
+The corpus is the law in force since 2026-07-27: articles and annexes from the EUR-Lex
+consolidated text, recitals from the 2024 Official Journal (OJ) version.
 
 Chunking rules:
 - Recitals: one chunk each (`rec-27`).
@@ -24,16 +27,34 @@ from typing import Any, Literal
 from bs4 import BeautifulSoup, Tag, XMLParsedAsHTMLWarning
 from pydantic import BaseModel
 
+from ai_act_check.consolidated import (
+    ANNEX_ELEMENT_ID,
+    ARTICLE_ELEMENT_ID,
+    consolidated_version,
+    load_consolidated,
+)
+from ai_act_check.markup import child_tags, element_text, has_class
+
+_EUR_LEX_URL = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:"
+
+# The act as published in the Official Journal in 2024: source of the recitals.
 CELEX_ID = "32024R1689"
-SOURCE_URL = f"https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:{CELEX_ID}"
+SOURCE_URL = f"{_EUR_LEX_URL}{CELEX_ID}"
+
+# The law in force since 2026-07-27, as amended by Regulation (EU) 2026/1744: source of the
+# articles and annexes. EUR-Lex consolidated texts contain no recitals.
+CONSOLIDATED_CELEX_ID = "02024R1689-20260727"
+CONSOLIDATED_URL = f"{_EUR_LEX_URL}{CONSOLIDATED_CELEX_ID}"
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RAW_HTML_PATH = PROJECT_ROOT / "data" / "raw" / "ai_act_en.html"
+CONSOLIDATED_HTML_PATH = PROJECT_ROOT / "data" / "raw" / "ai_act_en_20260727.html"
 CHUNKS_PATH = PROJECT_ROOT / "data" / "corpus" / "ai_act_chunks.jsonl"
 MAX_PARAGRAPH_CHARS = 1500
 
 ChunkKind = Literal["recital", "article", "annex"]
 
-_PARAGRAPH_ID = re.compile(r"^\d{3}\.\d{3}$")
+_PARAGRAPH_ID = re.compile(r"^\d+[a-z]*\.\d+[a-z]*$")  # "005.001"; inserted: "5.1a"
 _SECTION_HEADING = re.compile(r"^Section\s+([A-Z0-9]+)\b")
 _NUMBERED_HEADING = re.compile(r"^(\d+)\.\s")
 _NUMBERED_ITEM = re.compile(r"^(\d+(?:\.\d+)*\.)\s+(.*)$", re.DOTALL)
@@ -45,10 +66,10 @@ class Chunk(BaseModel):
     chunk_id: str
     kind: ChunkKind
     recital: int | None = None
-    article: int | None = None
+    article: str | None = None  # "5"; inserted articles have a letter: "4a"
     annex: str | None = None  # Roman numeral, e.g. "III"
     section: str | None = None  # annex section, e.g. "A" in Annex VIII
-    paragraph: int | None = None
+    paragraph: str | None = None  # "1"; inserted paragraphs have a letter: "1a"
     subparagraph: int | None = None  # set only when a paragraph has several runs of points
     point: str | None = None  # e.g. "f" in Art. 5(1)(f), "4" in Annex III point 4
     subpoint: str | None = None  # e.g. "a" in Annex III point 4(a)
@@ -60,24 +81,15 @@ class Chunk(BaseModel):
     source_version: str
 
 
+@dataclass(frozen=True)
+class Source:
+    """The document a chunk comes from: its page URL and version label."""
+
+    url: str
+    version: str
+
+
 # --- Text helpers -------------------------------------------------------------------------
-
-
-def clean_text(text: str) -> str:
-    """Normalise whitespace: no non-breaking spaces, single spaces, none before punctuation.
-
-    Joining inline elements with spaces leaves gaps such as "10 ^25 ." or "( OJ L 157";
-    the last two substitutions remove them.
-    """
-    text = re.sub(r"\s+", " ", text.replace("\xa0", " "))
-    text = re.sub(r"\s+([.,;:)\]^])", r"\1", text)  # "10 ^25 ." -> "10^25."
-    text = re.sub(r"([(\[])\s+", r"\1", text)  # "( OJ" -> "(OJ"
-    return text.strip()
-
-
-def element_text(element: Tag) -> str:
-    """Return the cleaned visible text of an element, words separated by single spaces."""
-    return clean_text(element.get_text(" "))
 
 
 def label_key(label: str) -> str:
@@ -109,19 +121,9 @@ def point_table(element: Tag) -> tuple[str, Tag] | None:
     return element_text(cells[-2]), cells[-1]
 
 
-def child_tags(element: Tag) -> list[Tag]:
-    """Return the direct child elements, skipping text nodes."""
-    return [child for child in element.children if isinstance(child, Tag)]
-
-
 def join_blocks(parts: Iterable[str]) -> str:
     """Join non-empty text blocks with newlines."""
     return "\n".join(part for part in parts if part)
-
-
-def has_class(element: Tag, css_class: str) -> bool:
-    """True if the element carries the given CSS class."""
-    return css_class in (element.get("class") or [])
 
 
 # --- Document loading ---------------------------------------------------------------------
@@ -211,7 +213,7 @@ def part_id(part: PointPart, position: int) -> tuple[str, bool]:
 # --- Recitals -----------------------------------------------------------------------------
 
 
-def parse_recitals(soup: BeautifulSoup, version: str) -> list[Chunk]:
+def parse_recitals(soup: BeautifulSoup, source: Source) -> list[Chunk]:
     """Create one chunk per recital (`rec-N`), without the printed "(N)" label."""
     chunks = []
     for recital in soup.find_all("div", id=re.compile(r"^rct_\d+$")):
@@ -225,8 +227,8 @@ def parse_recitals(soup: BeautifulSoup, version: str) -> list[Chunk]:
                 kind="recital",
                 recital=number,
                 text=text,
-                source_url=f"{SOURCE_URL}#rct_{number}",
-                source_version=version,
+                source_url=f"{source.url}#rct_{number}",
+                source_version=source.version,
             )
         )
     return chunks
@@ -276,17 +278,17 @@ def article_unit_chunks(blocks: list[Tag], chunk_id: str, base: dict[str, Any]) 
     return chunks
 
 
-def parse_article(article: Tag, version: str) -> list[Chunk]:
+def parse_article(article: Tag, source: Source) -> list[Chunk]:
     """Create the chunks for one article (`art_N` element)."""
-    number = int(str(article["id"]).removeprefix("art_"))
+    number = str(article["id"]).removeprefix("art_")
     title = article.find(id=f"art_{number}.tit_1")
     base: dict[str, Any] = {
         "kind": "article",
         "article": number,
         "title": element_text(title) if isinstance(title, Tag) else None,
         "chapter": article_chapter(article),
-        "source_url": f"{SOURCE_URL}#art_{number}",
-        "source_version": version,
+        "source_url": f"{source.url}#art_{number}",
+        "source_version": source.version,
     }
 
     children = child_tags(article)
@@ -302,7 +304,7 @@ def parse_article(article: Tag, version: str) -> list[Chunk]:
 
     chunks = []
     for paragraph in paragraphs:
-        paragraph_number = int(str(paragraph["id"]).split(".")[1])
+        paragraph_number = str(paragraph["id"]).split(".")[1].lstrip("0")  # "001" -> "1"
         chunks += article_unit_chunks(
             child_tags(paragraph),
             f"art-{number}-{paragraph_number}",
@@ -311,11 +313,11 @@ def parse_article(article: Tag, version: str) -> list[Chunk]:
     return chunks
 
 
-def parse_articles(soup: BeautifulSoup, version: str) -> list[Chunk]:
+def parse_articles(soup: BeautifulSoup, source: Source) -> list[Chunk]:
     """Create the chunks for all articles."""
     chunks = []
-    for article in soup.find_all("div", id=re.compile(r"^art_\d+$")):
-        chunks += parse_article(article, version)
+    for article in soup.find_all("div", id=ARTICLE_ELEMENT_ID):
+        chunks += parse_article(article, source)
     return chunks
 
 
@@ -344,7 +346,7 @@ def annex_title(annex: Tag) -> str | None:
 class AnnexParser:
     """Walk the top-level blocks of one annex and emit one chunk per point or sub-point."""
 
-    def __init__(self, annex: Tag, version: str) -> None:
+    def __init__(self, annex: Tag, source: Source) -> None:
         """Prepare a parser for one `anx_R` element."""
         self.numeral = str(annex["id"]).removeprefix("anx_")
         self.annex = annex
@@ -352,8 +354,8 @@ class AnnexParser:
             "kind": "annex",
             "annex": self.numeral,
             "title": annex_title(annex),
-            "source_url": f"{SOURCE_URL}#anx_{self.numeral}",
-            "source_version": version,
+            "source_url": f"{source.url}#anx_{self.numeral}",
+            "source_version": source.version,
         }
         self.state = AnnexState()
         self.chunks: list[Chunk] = []
@@ -481,11 +483,11 @@ class AnnexParser:
         )
 
 
-def parse_annexes(soup: BeautifulSoup, version: str) -> list[Chunk]:
+def parse_annexes(soup: BeautifulSoup, source: Source) -> list[Chunk]:
     """Create the chunks for all annexes."""
     chunks = []
-    for annex in soup.find_all("div", id=re.compile(r"^anx_[IVXL]+$")):
-        chunks += AnnexParser(annex, version).parse()
+    for annex in soup.find_all("div", id=ANNEX_ELEMENT_ID):
+        chunks += AnnexParser(annex, source).parse()
     return chunks
 
 
@@ -495,12 +497,26 @@ def parse_annexes(soup: BeautifulSoup, version: str) -> list[Chunk]:
 def parse_regulation(html: bytes) -> list[Chunk]:
     """Parse the full OJ HTML into recital, article and annex chunks, in document order."""
     soup = load_document(html)
-    version = source_version(soup)
+    source = Source(SOURCE_URL, source_version(soup))
     return [
-        *parse_recitals(soup, version),
-        *parse_articles(soup, version),
-        *parse_annexes(soup, version),
+        *parse_recitals(soup, source),
+        *parse_articles(soup, source),
+        *parse_annexes(soup, source),
     ]
+
+
+def parse_consolidated(html: bytes) -> list[Chunk]:
+    """Parse the consolidated HTML into article and annex chunks; it has no recitals."""
+    soup = load_consolidated(html)
+    source = Source(CONSOLIDATED_URL, consolidated_version(soup))
+    return [*parse_articles(soup, source), *parse_annexes(soup, source)]
+
+
+def load_corpus() -> list[Chunk]:
+    """Return the law in force: OJ recitals plus consolidated articles and annexes."""
+    soup = load_document(RAW_HTML_PATH.read_bytes())
+    recitals = parse_recitals(soup, Source(SOURCE_URL, source_version(soup)))
+    return [*recitals, *parse_consolidated(CONSOLIDATED_HTML_PATH.read_bytes())]
 
 
 def write_jsonl(chunks: Iterable[Chunk], path: Path) -> int:
@@ -514,9 +530,9 @@ def write_jsonl(chunks: Iterable[Chunk], path: Path) -> int:
     return count
 
 
-def build_corpus(source: Path = RAW_HTML_PATH, target: Path = CHUNKS_PATH) -> int:
-    """Parse the raw regulation HTML and write the chunk file; return the number of chunks."""
-    return write_jsonl(parse_regulation(source.read_bytes()), target)
+def build_corpus(target: Path = CHUNKS_PATH) -> int:
+    """Parse the committed HTML files and write the chunk file; return the number of chunks."""
+    return write_jsonl(load_corpus(), target)
 
 
 if __name__ == "__main__":

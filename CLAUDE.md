@@ -17,8 +17,9 @@ uv run ruff check .                             # lint
 uv run ruff format .                            # format
 uv run pre-commit run --all-files               # all commit-stage hooks, like CI
 uv run uvicorn ai_act_check.api:app --reload    # dev server on :8000
-uv run python scripts/download_ai_act.py        # fetch AI Act OJ HTML once (skips if present)
+uv run python scripts/download_ai_act.py        # fetch both AI Act HTML versions once (skips if present)
 uv run python -m ai_act_check.corpus            # build data/corpus/ai_act_chunks.jsonl
+uv run python -m scripts.corpus_diff            # compare 2024 text with law in force -> reports/corpus-diff.md
 uv run --env-file .env python -m evals.run_eval --provider foundry  # eval baseline (needs az login)
 ```
 
@@ -63,8 +64,9 @@ Delegation rules:
 | `src/ai_act_check/ports.py` | `LLMClient` and `Retriever` Protocols the core depends on |
 | `src/ai_act_check/adapters/` | Port implementations: BM25 retriever, Microsoft Foundry LLM client |
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
-| `src/ai_act_check/corpus.py` | Parses the AI Act OJ HTML into `Chunk`s (recitals, article paragraphs/points, annex points) |
-| `scripts/` | One-off scripts, e.g. `download_ai_act.py` |
+| `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
+| `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
+| `scripts/` | One-off scripts: `download_ai_act.py`, `corpus_diff.py` |
 | `tests/` | pytest tests |
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |
 | `data/corpus/` | Generated chunk files (`ai_act_chunks.jsonl`); rebuild with `python -m ai_act_check.corpus` |

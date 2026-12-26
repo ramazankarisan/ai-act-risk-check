@@ -6,25 +6,36 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
 from ai_act_check.corpus import (
+    CONSOLIDATED_HTML_PATH,
+    CONSOLIDATED_URL,
     RAW_HTML_PATH,
     SOURCE_URL,
     Chunk,
-    clean_text,
-    element_text,
     label_key,
+    load_corpus,
     load_document,
     parse_regulation,
     write_jsonl,
 )
+from ai_act_check.markup import clean_text, element_text
 
 SOURCE_VERSION = "OJ L, 2024/1689, 12.7.2024"
+CONSOLIDATED_VERSION = "Consolidated text 02024R1689-20260727"
+INSERTED_ARTICLES = {"4a", "60a", "75a", "75b", "75c", "75d"}  # by Regulation (EU) 2026/1744
 
 
 @pytest.fixture(scope="module")
 def chunks() -> list[Chunk]:
-    """Parse the committed raw regulation once per module."""
+    """Build the corpus in force (OJ recitals + consolidated text) once per module."""
+    return load_corpus()
+
+
+@pytest.fixture(scope="module")
+def oj_chunks() -> list[Chunk]:
+    """Parse the 2024 OJ version, the old side of the corpus diff."""
     return parse_regulation(RAW_HTML_PATH.read_bytes())
 
 
@@ -43,13 +54,18 @@ def test_recital_count_is_180(chunks: list[Chunk]) -> None:
     assert len(recitals) == 180
 
 
-def test_article_count_is_113(chunks: list[Chunk]) -> None:
+def test_articles_are_1_to_113_plus_inserted(chunks: list[Chunk]) -> None:
     articles = {c.article for c in chunks if c.kind == "article"}
 
-    assert len(articles) == 113
+    assert articles == {str(number) for number in range(1, 114)} | INSERTED_ARTICLES
 
 
-def test_annex_count_is_13(chunks: list[Chunk]) -> None:
+def test_oj_version_has_113_articles_and_13_annexes(oj_chunks: list[Chunk]) -> None:
+    assert len({c.article for c in oj_chunks if c.kind == "article"}) == 113
+    assert len({c.annex for c in oj_chunks if c.kind == "annex"}) == 13
+
+
+def test_annex_count_is_14(chunks: list[Chunk]) -> None:
     annexes = {c.annex for c in chunks if c.kind == "annex"}
 
     assert annexes == {
@@ -66,6 +82,7 @@ def test_annex_count_is_13(chunks: list[Chunk]) -> None:
         "XI",
         "XII",
         "XIII",
+        "XIV",
     }
 
 
@@ -82,26 +99,26 @@ def test_no_chunk_has_empty_text(chunks: list[Chunk]) -> None:
 
 
 def test_article_50_is_present(chunks: list[Chunk]) -> None:
-    assert any(c.article == 50 for c in chunks)
+    assert any(c.article == "50" for c in chunks)
 
 
 # --- Metadata -----------------------------------------------------------------------------
 
 
-def test_source_version_is_oj_reference(chunks: list[Chunk]) -> None:
-    versions = {c.source_version for c in chunks}
+def test_source_version_is_oj_for_recitals_else_consolidated(chunks: list[Chunk]) -> None:
+    versions = {(c.kind, c.source_version) for c in chunks}
 
-    assert versions == {SOURCE_VERSION}
+    assert versions == {
+        ("recital", SOURCE_VERSION),
+        ("article", CONSOLIDATED_VERSION),
+        ("annex", CONSOLIDATED_VERSION),
+    }
 
 
 def test_source_url_has_celex_base_and_anchor(chunks: list[Chunk]) -> None:
-    pattern = re.compile(r"#(rct|art|anx)_")
+    base = {"recital": SOURCE_URL, "article": CONSOLIDATED_URL, "annex": CONSOLIDATED_URL}
 
-    bad = [
-        c.chunk_id
-        for c in chunks
-        if not c.source_url.startswith(SOURCE_URL) or not pattern.search(c.source_url)
-    ]
+    bad = [c.chunk_id for c in chunks if c.source_url != f"{base[c.kind]}#{_unit_key(c)}"]
 
     assert bad == []
 
@@ -113,7 +130,7 @@ def test_article_chunks_have_chapter(chunks: list[Chunk]) -> None:
 
 
 def test_article_5_has_chapter_ii_and_title(chunks: list[Chunk]) -> None:
-    art5 = [c for c in chunks if c.article == 5]
+    art5 = [c for c in chunks if c.article == "5"]
 
     assert {c.chapter for c in art5} == {"II"}
     assert {c.title for c in art5} == {"Prohibited AI practices"}
@@ -122,10 +139,15 @@ def test_article_5_has_chapter_ii_and_title(chunks: list[Chunk]) -> None:
 # --- Article splitting --------------------------------------------------------------------
 
 
-def test_art_5_1_points_are_a_to_h(chunks: list[Chunk]) -> None:
-    points = {c.point for c in chunks if c.article == 5 and c.paragraph == 1 and c.point}
+def test_art_5_1_points_are_a_to_h_plus_ba_bb(chunks: list[Chunk]) -> None:
+    points = {c.point for c in chunks if c.article == "5" and c.paragraph == "1" and c.point}
 
-    assert points == set("abcdefgh")
+    assert points == set("abcdefgh") | {"ba", "bb"}
+
+
+def test_art_5_inserted_paragraphs_keep_their_letter(by_id: dict[str, Chunk]) -> None:
+    assert by_id["art-5-1a"].paragraph == "1a"
+    assert by_id["art-5-1b"].paragraph == "1b"
 
 
 def test_art_5_1_has_rest_chunk_without_point(by_id: dict[str, Chunk]) -> None:
@@ -155,8 +177,14 @@ def test_art_3_split_by_point_uses_pt(by_id: dict[str, Chunk]) -> None:
     assert "‘AI system’" in by_id["art-3-pt-1"].text
 
 
-def test_short_unnumbered_article_is_one_chunk(by_id: dict[str, Chunk]) -> None:
-    assert "art-4" in by_id
+def test_short_unnumbered_article_is_one_chunk(chunks: list[Chunk]) -> None:
+    assert [c.chunk_id for c in chunks if c.article == "87"] == ["art-87"]
+
+
+def test_art_4_now_has_three_numbered_paragraphs(chunks: list[Chunk]) -> None:
+    art4 = [c.chunk_id for c in chunks if c.article == "4"]
+
+    assert art4 == ["art-4-1", "art-4-2", "art-4-3"]
 
 
 def test_exponent_survives_in_art_51_2(by_id: dict[str, Chunk]) -> None:
@@ -172,12 +200,21 @@ def test_recital_text_has_no_printed_label(chunks: list[Chunk]) -> None:
     assert labelled == []
 
 
-def test_footnote_marker_is_removed(by_id: dict[str, Chunk]) -> None:
-    # Art. 78(1)(a) carries footnote marker "(57)" after "of the Council" in the OJ HTML.
+def test_footnote_marker_is_removed(by_id: dict[str, Chunk], oj_chunks: list[Chunk]) -> None:
+    # Art. 78(1)(a) carries a footnote marker after "of the Council": "(57)" in the OJ HTML,
+    # "(2)" in the consolidated HTML (superscript, so a leftover would read "(^2)").
+    oj_text = next(c.text for c in oj_chunks if c.chunk_id == "art-78-1")
     text = by_id["art-78-1"].text
 
+    assert "2016/943 of the European Parliament and of the Council;" in oj_text
+    assert "(57)" not in oj_text
     assert "2016/943 of the European Parliament and of the Council;" in text
-    assert "(57)" not in text
+
+
+def test_no_footnote_or_amendment_marker_is_left(chunks: list[Chunk]) -> None:
+    marked = [c.chunk_id for c in chunks if re.search(r"\(\^|\*\d|[▼►◄]|——", c.text)]
+
+    assert marked == []
 
 
 # --- Annexes ------------------------------------------------------------------------------
@@ -232,12 +269,39 @@ def _unit_key(chunk: Chunk) -> str:
     return f"anx_{chunk.annex}"
 
 
-def test_every_source_word_appears_in_its_units_chunks(chunks: list[Chunk]) -> None:
-    # Lead-ins are repeated across point chunks, so chunks may have extra words, never fewer.
-    soup = load_document(RAW_HTML_PATH.read_bytes())
+def _words_per_unit(chunks: list[Chunk]) -> dict[str, Counter[str]]:
+    """Count the words of all chunks of each recital, article and annex."""
     chunk_words: dict[str, Counter[str]] = {}
     for chunk in chunks:
         chunk_words.setdefault(_unit_key(chunk), Counter()).update(_words(chunk.text))
+    return chunk_words
+
+
+def test_every_consolidated_word_appears_in_its_units_chunks(chunks: list[Chunk]) -> None:
+    # Reads the raw file, not the converted markup, so words lost in the conversion show up.
+    soup = BeautifulSoup(CONSOLIDATED_HTML_PATH.read_bytes(), "lxml")
+    not_chunk_text = (
+        '.modref, .title-article-norm, .eli-title, .title-annex-1, .title-annex-2, a[href^="#E0"]'
+    )
+    for element in soup.select(not_chunk_text):
+        element.decompose()
+    chunk_words = _words_per_unit(chunks)
+
+    units = soup.find_all("div", id=re.compile(r"^(art_\d+[a-z]*|anx_[IVXL]+)$"))
+    lost = {
+        str(unit["id"]): missing
+        for unit in units
+        if (missing := _words(element_text(unit)) - chunk_words.get(str(unit["id"]), Counter()))
+    }
+
+    assert len(units) == 119 + 14
+    assert lost == {}
+
+
+def test_every_oj_word_appears_in_its_units_chunks(oj_chunks: list[Chunk]) -> None:
+    # Lead-ins are repeated across point chunks, so chunks may have extra words, never fewer.
+    soup = load_document(RAW_HTML_PATH.read_bytes())
+    chunk_words = _words_per_unit(oj_chunks)
     text_classes = ["oj-normal", "oj-enumeration-spacing", "oj-ti-grseq-1"]
 
     lost: dict[str, Counter[str]] = {}
@@ -296,7 +360,7 @@ def test_write_jsonl_round_trip(tmp_path: Path) -> None:
         Chunk(
             chunk_id="art-4",
             kind="article",
-            article=4,
+            article="4",
             text="AI literacy.",
             source_url=f"{SOURCE_URL}#art_4",
             source_version=SOURCE_VERSION,

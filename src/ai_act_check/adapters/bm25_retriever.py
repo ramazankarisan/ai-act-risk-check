@@ -2,11 +2,10 @@
 
 import re
 from collections.abc import Sequence
-from pathlib import Path
 
 from rank_bm25 import BM25Okapi
 
-from ai_act_check.corpus import RAW_HTML_PATH, Chunk, parse_regulation
+from ai_act_check.corpus import Chunk, load_corpus
 
 DEFAULT_TOP_K = 8
 
@@ -29,9 +28,9 @@ class BM25Retriever:
         self._index = BM25Okapi([tokenize(f"{c.title or ''} {c.text}") for c in self._chunks])
 
     @classmethod
-    def from_corpus(cls, html_path: Path = RAW_HTML_PATH) -> "BM25Retriever":
-        """Build a retriever from the committed AI Act HTML."""
-        return cls(parse_regulation(html_path.read_bytes()))
+    def from_corpus(cls) -> "BM25Retriever":
+        """Build a retriever over the law in force, from the committed AI Act HTML."""
+        return cls(load_corpus())
 
     def search(self, query: str, top_k: int = DEFAULT_TOP_K) -> list[Chunk]:
         """Return up to `top_k` chunks with the highest BM25 score, best first."""

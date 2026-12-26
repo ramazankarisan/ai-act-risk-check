@@ -46,7 +46,7 @@ def test_fetch_html_returns_body_when_marker_present(
     body = "<html>Article 5 Prohibited AI practices</html>".encode()
     monkeypatch.setattr(script.httpx2, "get", make_get(200, body))
 
-    result = script.fetch_html()
+    result = script.fetch_html("32024R1689")
 
     assert result == body
 
@@ -57,7 +57,7 @@ def test_fetch_html_rejects_empty_202_challenge(
     monkeypatch.setattr(script.httpx2, "get", make_get(202, b""))
 
     with pytest.raises(ValueError, match="status 202"):
-        script.fetch_html()
+        script.fetch_html("32024R1689")
 
 
 def test_fetch_html_rejects_body_with_normal_space_marker(
@@ -67,7 +67,7 @@ def test_fetch_html_rejects_body_with_normal_space_marker(
     monkeypatch.setattr(script.httpx2, "get", make_get(200, body))
 
     with pytest.raises(ValueError, match="marker"):
-        script.fetch_html()
+        script.fetch_html("32024R1689")
 
 
 def test_fetch_html_raises_http_status_error_for_500(
@@ -76,7 +76,7 @@ def test_fetch_html_raises_http_status_error_for_500(
     monkeypatch.setattr(script.httpx2, "get", make_get(500, b"boom"))
 
     with pytest.raises(httpx2.HTTPStatusError):
-        script.fetch_html()
+        script.fetch_html("32024R1689")
 
 
 def test_download_writes_content_and_creates_parent_dir(
@@ -86,7 +86,7 @@ def test_download_writes_content_and_creates_parent_dir(
     monkeypatch.setattr(script.httpx2, "get", make_get(200, body))
     target = tmp_path / "raw" / "x.html"
 
-    result = script.download(target=target)
+    result = script.download("32024R1689", target)
 
     assert result == target
     assert target.read_bytes() == body
@@ -99,7 +99,7 @@ def test_download_skips_request_when_target_exists(
     target.write_bytes(b"original")
     monkeypatch.setattr(script.httpx2, "get", fail_get)
 
-    result = script.download(target=target)
+    result = script.download("32024R1689", target)
 
     assert result == target
     assert target.read_bytes() == b"original"
