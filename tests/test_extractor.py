@@ -172,10 +172,37 @@ def test_invalid_output_raises(answer: object) -> None:
         ("open", False),
         ("", False),
         (".", False),
+        ("a", False),  # in the text, but proves nothing
+        ("its", False),
+        ("on its", True),
     ],
 )
 def test_quote_in_text(quote: str, expected: bool) -> None:
     assert quote_in_text(quote, DESCRIPTION) is expected
+
+
+@pytest.mark.parametrize(
+    ("quote", "text", "expected"),
+    [
+        ("5 million users", "It has 1.5 million users", False),
+        ("1.5 million users", "It has 1.5 million users", True),
+        ("costs 1", "It costs 1.5 euros", False),
+        ("costs 1", "It costs 1, not 2", True),
+        ("5% growth", "It shows -5% growth", False),
+        ("2024 pilot", "The 2023-2024 pilot", True),
+        ("_ _", "A form _ _ field", False),
+        ("- -", "One - - two", False),
+    ],
+)
+def test_quote_in_text_does_not_cut_numbers(quote: str, text: str, expected: bool) -> None:
+    assert quote_in_text(quote, text) is expected
+
+
+def test_quote_from_the_prompt_is_not_evidence() -> None:
+    # The user message starts with "Description:", but the use case does not say that.
+    facts = extract(answer_with(users=fact("someone", "Description: Mailfold Clinics")))
+
+    assert facts.users.confidence == 0
 
 
 def test_quote_with_regex_characters_is_matched_literally() -> None:

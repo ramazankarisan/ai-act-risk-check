@@ -39,8 +39,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("case_id", help="golden case id, e.g. high_risk-001")
     parser.add_argument("--provider", choices=PROVIDERS, default=PROVIDERS[0])
     args = parser.parse_args(argv)
+    cases = load_golden(GOLDEN_V0_PATH)  # outside the try: a broken file is not a typing error
     try:
-        case = find_case(args.case_id, load_golden(GOLDEN_V0_PATH))
+        case = find_case(args.case_id, cases)
     except ValueError as error:
         parser.error(str(error))
 
