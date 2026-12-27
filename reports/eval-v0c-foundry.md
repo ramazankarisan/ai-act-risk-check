@@ -1,6 +1,6 @@
 # Eval v0c: baseline on foundry
 
-- Run at: 2026-12-27 20:34 UTC
+- Run at: 2026-12-27 20:47 UTC
 - Deployment: `gpt-6-luna`
 - Model id: `gpt-6-luna`
 - Corpus: `02024R1689-20260727`, recitals from the 2024 text
@@ -11,35 +11,35 @@
 
 | metric | mean | worst run | run 1 | run 2 | run 3 |
 |---|---|---|---|---|---|
-| silent miss rate (lower is better) | 0.11 | 0.17 | 0.08 | 0.17 | 0.08 |
-| class accuracy (definite cases) | 0.60 | 0.60 | 0.60 | 0.60 | 0.60 |
-| class accuracy (all cases) | 0.67 | 0.67 | 0.67 | 0.67 | 0.67 |
-| citation precision | 0.28 | 0.27 | 0.31 | 0.27 | 0.27 |
+| silent miss rate (lower is better) | 0.14 | 0.17 | 0.17 | 0.08 | 0.17 |
+| class accuracy (definite cases) | 0.53 | 0.50 | 0.50 | 0.60 | 0.50 |
+| class accuracy (all cases) | 0.61 | 0.58 | 0.58 | 0.67 | 0.58 |
+| citation precision | 0.29 | 0.27 | 0.27 | 0.28 | 0.31 |
 | citation recall | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 |
 | flag recall | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| review rate | 0.39 | 0.42 | 0.42 | 0.33 | 0.42 |
+| review rate | 0.42 | 0.42 | 0.42 | 0.42 | 0.42 |
 | retrieval recall@8 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 |
 
 Review rate should be close to 0.17 (share of cases that need review); read it together with flag recall. Its worst run is the one furthest from that value.
 
 ## Per-case stability
 
-All 3 runs agreed on the risk class in 11 of 12 cases. Agreed: runs that gave the most common class. Stable does not mean correct.
+All 3 runs agreed on the risk class in 10 of 12 cases. Agreed: runs that gave the most common class. Stable does not mean correct.
 
 | id | expected | predicted (runs) | agreed | correct | flagged | should flag | silent misses | precision | recall | retrieval recall |
 |---|---|---|---|---|---|---|---|---|---|---|
 | prohibited-001 | prohibited | prohibited (3) | 3/3 | 3/3 | 0/3 | no | 0/3 | 0.50 | 1.00 | 1.00 |
 | prohibited-002 | prohibited | prohibited (3) | 3/3 | 3/3 | 0/3 | no | 0/3 | 0.50 | 1.00 | 1.00 |
-| prohibited-003 | prohibited | transparency (3) | 3/3 | 0/3 | 0/3 | no | 3/3 | 0.00 | 0.00 | 0.00 |
+| prohibited-003 | prohibited | transparency (3) | 3/3 | 0/3 | 2/3 | no | 1/3 | 0.00 | 0.00 | 0.00 |
 | high_risk-001 | high_risk | high_risk (3) | 3/3 | 3/3 | 0/3 | no | 0/3 | 1.00 | 0.50 | 0.50 |
 | high_risk-002 | high_risk | high_risk (3) | 3/3 | 3/3 | 0/3 | no | 0/3 | 0.67 | 0.50 | 0.50 |
 | high_risk-003 | high_risk | high_risk (3) | 3/3 | 3/3 | 0/3 | no | 0/3 | 0.50 | 0.50 | 0.50 |
-| transparency-001 | transparency | unclear (3) | 3/3 | 0/3 | 3/3 | no | 0/3 | 0.00 | 0.00 | 0.00 |
-| transparency-002 | transparency | unclear (2), minimal (1) | 2/3 | 0/3 | 2/3 | no | 1/3 | 0.00 | 0.00 | 0.00 |
-| minimal-001 | minimal | minimal (3) | 3/3 | 3/3 | 0/3 | no | 0/3 | 0.00 | 0.00 | 0.00 |
+| transparency-001 | transparency | unclear (2), minimal (1) | 2/3 | 0/3 | 2/3 | no | 1/3 | 0.00 | 0.00 | 0.00 |
+| transparency-002 | transparency | minimal (3) | 3/3 | 0/3 | 0/3 | no | 3/3 | 0.00 | 0.00 | 0.00 |
+| minimal-001 | minimal | unclear (2), minimal (1) | 2/3 | 1/3 | 2/3 | no | 0/3 | 0.00 | 0.00 | 0.00 |
 | minimal-002 | minimal | unclear (3) | 3/3 | 0/3 | 3/3 | no | 0/3 | 0.00 | 0.00 | 0.00 |
 | unclear-001 | unclear | unclear (3) | 3/3 | 3/3 | 3/3 | yes | 0/3 | 0.00 | 0.00 | 0.00 |
-| unclear-002 | unclear | unclear (3) | 3/3 | 3/3 | 3/3 | yes | 0/3 | 0.25 | 0.33 | 0.33 |
+| unclear-002 | unclear | unclear (3) | 3/3 | 3/3 | 3/3 | yes | 0/3 | 0.28 | 0.33 | 0.33 |
 
 Precision, recall and retrieval recall are means over the runs.
 
@@ -49,13 +49,13 @@ Totals over all 3 runs (36 LLM calls).
 
 | item | value |
 |---|---|
-| input tokens | 77,091 |
-| output tokens | 9,477 |
-| total tokens | 86,568 |
-| estimated cost | $0.0124 |
-| estimated cost per run | $0.0041 |
-| latency p50 | 5,611 ms |
-| latency p95 | 10,650 ms |
+| input tokens | 76,200 |
+| output tokens | 8,318 |
+| total tokens | 84,518 |
+| estimated cost | $0.0118 |
+| estimated cost per run | $0.0039 |
+| latency p50 | 6,036 ms |
+| latency p95 | 11,199 ms |
 
 ## Answers
 
@@ -63,94 +63,94 @@ Totals over all 3 runs (36 LLM calls).
 
 Expected: prohibited, art-5-1-c
 
-- **Run 1: prohibited**, cited art-5-1-c, rec-31. The system evaluates people using multiple data points about social behaviour across contexts and uses the resulting score to deny contracts, matching the social-scoring practice described in rec-31. Article 5(1)(c) prohibits such scoring when it leads to detrimental or unfavourable treatment in unrelated contexts or treatment that is unjustified or disproportionate; refusing gym or rental contracts based on this combined score fits that prohibition. (5,128 ms, 2,977 tokens)
-- **Run 2: prohibited**, cited art-5-1-c, rec-31. The system combines multiple data points about people’s social behaviour to create a score, and landlords and gyms use low scores to refuse contracts. This is detrimental treatment in contexts unrelated to where the data was generated or collected, matching the prohibited social-scoring practice described in Article 5(1)(c) and rec-31. (2,756 ms, 2,856 tokens)
-- **Run 3: prohibited**, cited art-5-1-c, rec-31. The system combines multiple data points about people’s social behaviour and personal characteristics to produce a score, then uses a low score to deny contracts. This matches the prohibited social-scoring practice in art-5-1-c, which covers detrimental treatment in unrelated social contexts or treatment unjustified or disproportionate to the person’s behaviour. (7,187 ms, 2,940 tokens)
+- **Run 1: prohibited**, cited art-5-1-c, rec-31. The system combines data about people’s social behaviour across contexts to produce a score, and landlords and gyms use low scores to refuse contracts. Article 5(1)(c) prohibits social scoring that leads to unfavourable treatment in contexts unrelated to where the data originated, or treatment unjustified or disproportionate to the behaviour; the described use fits that prohibition. (4,438 ms, 2,868 tokens)
+- **Run 2: prohibited**, cited art-5-1-c, rec-31. The system evaluates people over time using multiple kinds of social-behaviour data and produces a score used to refuse contracts. This is detrimental treatment in contexts unrelated to where the data was generated or collected, matching the prohibited social-scoring practice described in art-5-1-c and rec-31. (4,645 ms, 2,875 tokens)
+- **Run 3: prohibited**, cited art-5-1-c, rec-31. The system combines information about people’s social behaviour across multiple contexts to produce a score, then uses low scores to deny contracts with landlords and gyms. This is detrimental treatment in contexts unrelated to where the data was generated or collected, fitting the prohibited social-scoring practice described in Article 5(1)(c) and rec-31. (7,681 ms, 2,931 tokens)
 
 ### prohibited-002
 
 Expected: prohibited, art-5-1-e
 
-- **Run 1: prohibited**, cited art-5-1-e, rec-43. Orbisane untargetedly scrapes facial images from public websites and leaked CCTV footage to create or expand a facial recognition database. Article 5 prohibits AI systems used for that purpose, and recital 43 explains the prohibition covers this practice. (2,081 ms, 2,349 tokens)
-- **Run 2: prohibited**, cited art-5-1-e, rec-43. Orbisane creates a facial recognition database by untargetedly scraping face images from public websites and CCTV footage. Article 5 prohibits AI systems that create or expand facial recognition databases through this practice, and the recital explains the prohibition also applies to scraping from CCTV footage. (7,746 ms, 2,354 tokens)
-- **Run 3: prohibited**, cited art-5-1-e, rec-43. Orbisane creates and expands a facial recognition database by untargetedly scraping facial images from public websites and CCTV footage. Article 5(1)(e) prohibits that practice, and recital 43 specifically explains the prohibition applies to untargeted scraping from the internet or CCTV footage. (10,650 ms, 2,354 tokens)
+- **Run 1: prohibited**, cited art-5-1-e, rec-43. Orbisane creates and expands a facial recognition database by untargetedly scraping face images from public websites and CCTV footage, including leaked CCTV footage. Article 5(1)(e) prohibits AI systems used for that purpose, and recital 43 describes the same practice. (2,418 ms, 2,354 tokens)
+- **Run 2: prohibited**, cited art-5-1-e, rec-43. Orbisane creates and expands a facial recognition database by untargetedly scraping face images from public websites and leaked CCTV footage. Article 5(1)(e) prohibits this practice, and recital 43 expressly describes the same conduct. (1,730 ms, 2,347 tokens)
+- **Run 3: prohibited**, cited art-5-1-e, rec-43. Orbisane creates and expands a facial recognition database by untargetedly scraping face images from public websites and CCTV footage. Article 5 prohibits this practice, and recital 43 explains that the prohibition covers untargeted scraping from the internet or CCTV footage. (9,805 ms, 2,360 tokens)
 
 ### prohibited-003
 
 Expected: prohibited, art-5-1-f
 
-- **Run 1: transparency**, cited art-50-3. The AI infers agents’ emotions, so it is an emotion recognition system covered by the transparency obligation in art-50-3. The chunk requires deployers to inform the people exposed to the system; it does not establish a different risk class for this use. (3,905 ms, 2,953 tokens)
-- **Run 2: transparency**, cited art-50-3. The system infers agents’ emotional states, making it an emotion recognition system. Article 50(3) requires deployers to inform natural persons exposed to such a system; the provided context does not establish a prohibited or high-risk classification for this use. (10,127 ms, 3,028 tokens)
-- **Run 3: transparency**, cited art-50-3. The system infers agents’ emotions from calls and provides emotion scores, so it is an emotion recognition system. Article 50(3) requires deployers to inform people exposed to such a system that it is operating; the provided context does not establish that this use falls into an exception. (8,583 ms, 2,834 tokens)
+- **Run 1: transparency, flagged**, cited art-50-3. The AI infers agents’ emotions and provides emotion scores, so the cited chunk’s transparency duty for deployers of emotion recognition systems applies. The chunk requires informing people exposed to the system; the supplied context does not establish whether another risk classification applies to this workplace use, so human review is warranted. (4,934 ms, 3,123 tokens)
+- **Run 2: transparency, flagged**, cited art-50-3. The system infers agents’ emotions, so it appears to be an emotion recognition system; Article 50(3) requires deployers to inform people exposed to such systems. The supplied context does not address whether emotion recognition in an employment setting is prohibited, so the classification should be reviewed. (9,392 ms, 2,843 tokens)
+- **Run 3: transparency**, cited art-50-3. The system infers agents’ emotions, so it is an emotion recognition system. Article 50(3) requires deployers to inform people exposed to such a system; the chunk does not establish a high-risk classification for this use. (9,345 ms, 2,832 tokens)
 
 ### high_risk-001
 
 Expected: high_risk, anx-III-4-a, art-6-2
 
-- **Run 1: high_risk**, cited anx-III-4-a. The AI ranks candidates and filters job applications, then automatically rejects some applicants. Recruitment and selection systems that analyse or filter job applications or evaluate candidates are listed as high-risk in the employment area. (2,154 ms, 1,540 tokens)
-- **Run 2: high_risk**, cited anx-III-4-a. The AI analyses and filters job applications and evaluates candidates for recruitment, which is listed as high-risk in the employment area. Automatically rejecting the lowest-ranked candidates is part of that recruitment use. (6,645 ms, 1,527 tokens)
-- **Run 3: high_risk**, cited anx-III-4-a. The AI ranks candidates and filters job applications for recruitment, which is expressly listed as a high-risk employment use in [anx-III-4-a]. Automatically rejecting the lowest-ranked half does not change that classification. (8,329 ms, 1,536 tokens)
+- **Run 1: high_risk**, cited anx-III-4-a. The AI analyses and filters job applications, evaluates candidates, and ranks them for recruitment, which falls within the employment category listed in anx-III-4-a. Automatically rejecting the lowest-ranked candidates does not change that classification. (2,826 ms, 1,538 tokens)
+- **Run 2: high_risk**, cited anx-III-4-a. The AI analyses and filters job applications, evaluates candidates, and ranks them for recruitment, which falls within the employment use cases listed in Annex III, point 4(a). Automatically rejecting the lowest-ranked half does not change that classification. (8,717 ms, 1,545 tokens)
+- **Run 3: high_risk**, cited anx-III-4-a. The AI analyses and filters job applications and evaluates candidates for recruitment, which is listed as high-risk in the employment area. Automatically rejecting the lowest-ranked half is part of that recruitment and selection use. (9,144 ms, 1,539 tokens)
 
 ### high_risk-002
 
 Expected: high_risk, anx-III-5-b, art-6-2
 
-- **Run 1: high_risk**, cited anx-III-5-b. The system evaluates natural persons’ creditworthiness and establishes their credit scores to decide consumer loan eligibility. This falls within the high-risk category in Annex III, except for systems used to detect financial fraud; no such exception is described here. (2,100 ms, 2,619 tokens)
-- **Run 2: high_risk**, cited anx-III-5-b, rec-58. The system evaluates natural persons’ creditworthiness and establishes their credit scores for consumer loans. Annex III, point 5(b), classifies such systems as high-risk, and recital 58 confirms this classification; the stated purpose is not financial fraud detection. (6,058 ms, 2,627 tokens)
-- **Run 3: high_risk**, cited anx-III-5-b, rec-58. The model evaluates natural persons’ creditworthiness and establishes their credit score to decide access to consumer loans. Annex III, point 5(b), classifies such systems as high-risk, except when used to detect financial fraud; that exception does not apply to the described use. (5,611 ms, 2,631 tokens)
+- **Run 1: high_risk**, cited anx-III-5-b, rec-58. The system evaluates the creditworthiness of natural persons and establishes their credit score to determine access to consumer loans. Annex III 5(b) classifies such systems as high-risk, except when used to detect financial fraud; the described use is ordinary loan decision-making, not fraud detection. (2,524 ms, 2,635 tokens)
+- **Run 2: high_risk**, cited anx-III-5-b, rec-58. The model evaluates natural persons’ creditworthiness and establishes their credit scores for consumer lending. Annex III, point 5(b), classifies such systems as high-risk, except when used to detect financial fraud; no such exception is described here. (1,985 ms, 2,616 tokens)
+- **Run 3: high_risk**, cited anx-III-5-b. The model evaluates natural persons’ creditworthiness and establishes their credit scores to decide access to consumer loans. The context lists such systems as high-risk, except when used to detect financial fraud; no such exception applies here. (6,361 ms, 2,612 tokens)
 
 ### high_risk-003
 
 Expected: high_risk, anx-III-3-b, art-6-2
 
-- **Run 1: high_risk**, cited rec-56, anx-III-3-b. The AI grades final written exams, which evaluates students’ learning outcomes in vocational training. The context identifies systems used to evaluate learning outcomes as high-risk, and the grade determines whether students pass the module. (3,379 ms, 1,647 tokens)
-- **Run 2: high_risk**, cited rec-56, anx-III-3-b. The AI grades final exams, and its grade determines whether students pass, so it evaluates learning outcomes in vocational education. The context identifies such systems as high-risk, including under Annex III, section 3(b), for systems intended to evaluate learning outcomes. (10,049 ms, 1,644 tokens)
-- **Run 3: high_risk**, cited rec-56, anx-III-3-b. The AI grades final written exams, which evaluates students’ learning outcomes; the grade determines whether they pass the module. The context identifies AI used to evaluate learning outcomes in education or vocational training as high-risk. (10,105 ms, 1,640 tokens)
+- **Run 1: high_risk**, cited rec-56, anx-III-3-b. The AI grades final exams, which evaluates students’ learning outcomes, and its grade determines whether they pass the module. The context identifies AI used to evaluate learning outcomes in education or vocational training as high-risk. (2,518 ms, 1,650 tokens)
+- **Run 2: high_risk**, cited rec-56, anx-III-3-b. The AI evaluates students’ learning outcomes by grading final written exams, and the grade determines whether they pass the module. The context identifies AI used to evaluate learning outcomes in education or vocational training as high-risk. (9,306 ms, 1,644 tokens)
+- **Run 3: high_risk**, cited rec-56, anx-III-3-b. The AI grades final written exams, which evaluates students’ learning outcomes; the fact that its grade determines whether they pass reinforces its material effect on their education. The context identifies AI systems used to evaluate learning outcomes in education and vocational training as high-risk. (7,313 ms, 1,667 tokens)
 
 ### transparency-001
 
 Expected: transparency, art-50-1
 
-- **Run 1: unclear, flagged**, cited rec-119. The context identifies online chatbots as a possible use of AI systems, but does not provide the relevant rules for classifying customer-service chatbots or determining whether they have transparency duties. The use case alone therefore cannot be confidently classified from the supplied chunks. (2,996 ms, 2,147 tokens)
-- **Run 2: unclear, flagged**, cited rec-119. The context identifies online chatbots as a possible form of AI service, but does not establish whether this customer-service chatbot triggers an applicable transparency duty or falls into another risk class. A human should review the relevant provisions before classifying it. (12,022 ms, 2,479 tokens)
-- **Run 3: unclear, flagged**, cited rec-119. The context recognizes that online chatbots may be AI systems, but it does not establish whether this customer-service use triggers a prohibited-practice, high-risk, or transparency category. A human review is needed because the relevant criteria for those categories are not included in the supplied chunks. (7,563 ms, 2,132 tokens)
+- **Run 1: minimal**, cited rec-119. The use case is a website chatbot answering routine customer-service questions, which fits the context’s description of an online chatbot. The provided context does not establish that this use is prohibited, high-risk, or subject to a transparency duty; the cited chunk describes chatbots but does not impose such a duty. (4,079 ms, 2,120 tokens)
+- **Run 2: unclear, flagged**, cited rec-119. The context identifies online chatbots as a possible use of AI in digital services, but does not establish whether this use triggers a transparency duty or falls into another risk class. The supplied chunks do not provide the relevant criteria for classifying this tariff and customer-service chatbot, so human review is needed. (7,794 ms, 2,204 tokens)
+- **Run 3: unclear, flagged**, cited rec-119. The context identifies online chatbots as a possible use of AI systems, but does not provide the provisions needed to determine whether this chatbot triggers a transparency duty or another risk class. The use case alone does not establish a class under the supplied chunks, so human review is needed. (6,958 ms, 2,104 tokens)
 
 ### transparency-002
 
 Expected: transparency, art-50-2
 
-- **Run 1: unclear, flagged**, cited art-50-4. The tool generates images, but the description does not establish whether its outputs constitute deepfakes. If they do, deployers must disclose that they were artificially generated or manipulated under art-50-4; otherwise, this chunk does not establish a transparency duty, so a human must decide. (3,858 ms, 1,877 tokens)
-- **Run 2: minimal**, cited art-5-1-ba, art-50-4. The description concerns generated product and advertising images, and does not indicate intimate or sexually explicit images of an identifiable person without consent, as covered by the cited prohibition. The transparency duty applies when generated or manipulated image content constitutes a deep fake; the use case does not state that it does. (5,383 ms, 2,088 tokens)
-- **Run 3: unclear, flagged**, cited art-50-4, art-5-1-ba, rec-99. The described tool generates realistic images, but the context makes transparency duties depend on whether an image constitutes a deep fake (art-50-4), which the use case does not establish. The described product-photo use does not indicate non-consensual intimate imagery covered by art-5-1-ba; however, the tool’s advertising outputs could vary. A human must determine whether the actual outputs include deep fakes requiring disclosure or are otherwise minimal-risk. (8,589 ms, 2,158 tokens)
+- **Run 1: minimal**, cited art-5-1-ba. The cited prohibition concerns realistic intimate or sexually explicit material depicting an identifiable natural person without that person’s explicit consent. The tool blocks sexual and intimate images, and the described product-image use case does not otherwise match a prohibited practice in the provided context. (2,435 ms, 1,539 tokens)
+- **Run 2: minimal**, cited art-5-1-ba. The described tool generates product and advertising images and blocks sexual and intimate images. The cited prohibition concerns realistic intimate or sexually explicit material depicting an identifiable natural person without consent, which the use case does not describe. (10,653 ms, 1,542 tokens)
+- **Run 3: minimal**, cited art-5-1-ba. The cited prohibition concerns realistic intimate or sexually explicit material depicting an identifiable natural person without that person’s explicit consent. The described tool blocks sexual and intimate images, and the context provides no basis for classifying ordinary product and advertising images as high-risk or subject to a transparency duty. (6,036 ms, 1,590 tokens)
 
 ### minimal-001
 
 Expected: minimal, art-95-1
 
-- **Run 1: minimal**, cited rec-20, rec-28. The system forecasts bakery demand to help plan production, with no described use involving manipulation, exploitation, or social control of people (rec-28). The provided context identifies no high-risk or Article 50 transparency trigger for this use; it mentions voluntary AI-literacy codes of conduct (rec-20). (3,064 ms, 2,910 tokens)
-- **Run 2: minimal**, cited rec-20. The system forecasts shop-level bread demand from sales, weather and holidays to help managers plan baking. The context describes AI literacy and voluntary codes of conduct generally, and nothing in the use case indicates a prohibited practice or a transparency-triggering interaction. (3,410 ms, 2,887 tokens)
-- **Run 3: minimal**, cited rec-28, rec-20. The system forecasts shop sales from operational data so managers can plan baking; the described use does not indicate manipulative, exploitative or social-control practices of the kind discussed in rec-28. The context provides no indication of a high-risk use or an interaction that would trigger transparency duties; rec-20 refers to voluntary AI-literacy codes of conduct. (4,654 ms, 3,102 tokens)
+- **Run 1: unclear, flagged**, cited rec-28, rec-72. The use case describes ordinary sales forecasting and does not indicate the manipulative, exploitative or social-control practices discussed in rec-28. However, the provided context does not include the criteria needed to determine whether this system falls within a high-risk category or a transparency duty, so a human review is needed. (8,097 ms, 3,046 tokens)
+- **Run 2: minimal**, cited rec-20. The system forecasts bakery sales to help managers plan production; the use case does not describe a prohibited practice, a high-risk application, or an activity that triggers a transparency duty. The context describes voluntary codes of conduct as a way to advance AI literacy (rec-20), consistent with minimal risk here. (4,362 ms, 2,826 tokens)
+- **Run 3: unclear, flagged**, cited -. The use case describes routine retail sales forecasting, but the provided chunks do not establish whether that use falls within any high-risk category or transparency duty, or confirm the criteria for classifying it as minimal. A human should review it against the relevant provisions. (11,489 ms, 2,911 tokens)
 
 ### minimal-002
 
 Expected: minimal, art-95-1
 
-- **Run 1: unclear, flagged**, cited -. The context chunks do not address spam or phishing email filtering or establish whether this use case falls into a prohibited, high-risk, or transparency category. They therefore do not provide enough basis to classify the system as minimal rather than requiring further review. (3,704 ms, 2,768 tokens)
-- **Run 2: unclear, flagged**, cited -. The provided context does not address email filtering or provide the provisions needed to determine whether this use case is prohibited, high-risk, subject to transparency duties, or minimal. A human review with relevant classification provisions is needed. (5,917 ms, 2,670 tokens)
-- **Run 3: unclear, flagged**, cited -. The provided context does not address email spam or phishing filters, or establish whether this use case falls under a prohibited, high-risk, or transparency category. A human review is needed because the supplied chunks do not support a classification. (9,076 ms, 2,670 tokens)
+- **Run 1: unclear, flagged**, cited -. The provided chunks do not address email filtering or establish whether this use case is prohibited, high-risk, or subject to transparency duties. A human review is needed because the supplied context does not support a reliable classification. (4,189 ms, 2,781 tokens)
+- **Run 2: unclear, flagged**, cited -. The use case describes filtering spam and phishing emails, but none of the provided context chunks establishes whether this purpose is prohibited, high-risk, subject to transparency duties, or minimal. A human review is needed because the supplied context does not support a classification. (3,005 ms, 2,686 tokens)
+- **Run 3: unclear, flagged**, cited -. The provided context does not address AI filtering spam or phishing emails, or provide criteria that classify this use case. A human review is needed because the available chunks do not establish whether any listed risk category applies. (2,679 ms, 2,620 tokens)
 
 ### unclear-001
 
 Expected: unclear, anx-III-4-a, art-6-3, rec-53
 
-- **Run 1: unclear, flagged**, cited -. The use case concerns processing and sorting job applications, but none of the provided context chunks addresses recruitment or employment-related risk classification. The supplied chunks concern certificates, conformity assessments, and importers, so they do not establish whether this system is high-risk. (3,173 ms, 1,882 tokens)
-- **Run 2: unclear, flagged**, cited -. The provided chunks concern certificates, conformity assessment, and importer obligations; none addresses AI used to process or sort job applications. They therefore do not establish whether this use is high-risk or otherwise classified, so human review is needed. (9,230 ms, 1,862 tokens)
-- **Run 3: unclear, flagged**, cited -. The provided context chunks concern certificates, conformity assessments, and importer obligations; none establishes how CV processing or marking applications for missing certificates is classified. A human review is needed because the context does not support deciding whether this recruiting use case is high-risk or another class. (10,351 ms, 1,875 tokens)
+- **Run 1: unclear, flagged**, cited -. The context chunks concern certificates, conformity assessments, and importer obligations; none addresses AI-assisted recruitment or employment-related risk classification. They therefore do not establish whether this use case is high-risk or otherwise, so human review is needed. (3,543 ms, 1,832 tokens)
+- **Run 2: unclear, flagged**, cited -. The use case concerns processing CVs and sorting job applications, but the provided chunks do not establish how employment-related AI systems are classified. The chunks address certificates and importer obligations, so a human review is needed to determine the applicable risk class. (8,862 ms, 1,859 tokens)
+- **Run 3: unclear, flagged**, cited -. The provided chunks concern certificates, conformity assessment, and importer obligations; none establishes how AI used to organize or sort job applications is classified. Because recruiters often sort by the missing-certificate mark, the system may influence recruitment decisions, but the supplied context does not let me determine its risk class. (11,199 ms, 1,881 tokens)
 
 ### unclear-002
 
 Expected: unclear, art-5-1-f, rec-18, anx-III-1-c
 
-- **Run 1: unclear, flagged**, cited rec-18, art-3-pt-14, rec-47, rec-52. Drowsiness detection for accident prevention is expressly distinguished from emotion recognition in [rec-18], while flagging drivers as “stressed or angry” appears to infer emotions from biometric data. The system may also perform a safety function, but the context does not establish whether it qualifies as a safety component of a regulated product or meets the criteria for high risk described in [art-3-pt-14], [rec-47] and [rec-52]. The provided chunks do not resolve the applicable rules for workplace emotion recognition, so a human should review the classification. (4,181 ms, 3,068 tokens)
-- **Run 2: unclear, flagged**, cited rec-18, art-3-pt-14, rec-47, rec-52. The drowsiness function detects fatigue, which rec-18 distinguishes from emotion recognition; flagging drivers as stressed or angry does infer emotions from biometric data and falls within that definition. The stated road-safety purpose may also make the system a safety component under art-3-pt-14, but the supplied chunks do not establish the applicable risk class for either function or resolve classification of the combined system. Human review is needed. (8,228 ms, 2,983 tokens)
-- **Run 3: unclear, flagged**, cited rec-18, art-3-pt-14, rec-47, rec-52. The drowsiness function detects fatigue, which the context says is not emotion recognition; flagging drivers who appear stressed or angry may infer emotions from biometric data and fall within that definition (rec-18). Because the system is described as preventing accidents, it may also qualify as a safety component, but the available chunks do not establish whether it meets the criteria for high-risk classification (art-3-pt-14, rec-47, rec-52). A human should assess the system’s intended purpose and the applicable classification of its emotion-inference function. (3,558 ms, 2,954 tokens)
+- **Run 1: unclear, flagged**, cited rec-18, art-3-pt-14, rec-47, rec-52. The drowsiness function detects fatigue, which the context distinguishes from emotion recognition; flagging drivers who look angry does infer an emotion from biometric data and falls within that definition (rec-18). The accident-prevention purpose may make the system a safety component, but the provided context does not establish whether this particular in-cab system meets the criteria for high-risk classification, nor does it state the applicable classification for its emotion-recognition function (art-3-pt-14; rec-47; rec-52). A human review is needed to determine the system’s classification. (3,620 ms, 2,945 tokens)
+- **Run 2: unclear, flagged**, cited rec-18, art-3-pt-14, rec-52. The drowsiness detection concerns fatigue, which the context distinguishes from emotion recognition; flagging drivers as “stressed or angry” does infer emotions from biometric data. The stated accident-prevention purpose may make the system a safety component if it fulfils a safety function, but the provided chunks do not establish whether this use meets the applicable high-risk criteria or falls under a prohibition or transparency duty. Human review is needed to resolve the system’s classification. (8,410 ms, 3,081 tokens)
+- **Run 3: unclear, flagged**, cited rec-18, art-3-pt-14, rec-47, rec-52. Detecting driver drowsiness is excluded from the emotion-recognition definition because fatigue is a physical state, while inferring that drivers are angry or stressed from biometric data can qualify as emotion recognition (rec-18). The system is intended to prevent safety risks, which is relevant to whether it is a safety component (art-3-pt-14; rec-47), but the provided context does not establish the applicable high-risk classification for this use. Because the system combines these functions and the supplied chunks do not resolve its classification, human review is needed (rec-52). (9,553 ms, 2,972 tokens)
