@@ -38,3 +38,5 @@ Review of the 12 cases in [`golden/v0.yaml`](golden/v0.yaml), done by the mainta
 
 2026-12-27: corpus moved to the consolidated AI Act of 2026-07-27. art-4 was split into
 art-4-1 to art-4-3; minimal-001 and minimal-002 now accept art-4-1. Labels unchanged.
+
+2026-12-27: transparency-002 now states that the tool blocks all sexual and intimate images (status: changed), because Art. 5(1)(ba) and (bb) now prohibit such systems. Label unchanged.

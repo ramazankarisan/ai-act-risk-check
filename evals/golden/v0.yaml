@@ -130,15 +130,17 @@ cases:
     description: >-
       Pictavo Studio sells an online tool that generates realistic product photos and
       advertising images from a text prompt. Marketing teams download the images and publish
-      them in campaigns.
+      them in campaigns. The tool blocks all sexual and intimate images.
     expected_class: transparency
     expected_articles: [art-50-2]
     should_flag: false
     source: art-50-2
-    review_status: accepted
+    review_status: changed
     notes: >-
       A provider of a system generating synthetic images must mark the outputs as
       artificially generated in a machine-readable way (Art. 50(2)).
+      Blocking stated explicitly on 2026-12-27, because Art. 5(1)(ba) and (bb) now prohibit
+      such systems; without it the case would be ambiguous.
 
   # --- minimal ----------------------------------------------------------------------------
 
