@@ -3,7 +3,7 @@
 import importlib
 
 import pytest
-from test_extractor import GOOD_ANSWER, FakeLLM
+from test_extractor import GOOD_ANSWER, FakeLLM, fact
 
 from ai_act_check.facts import ExtractedFacts
 from evals.schema import GOLDEN_V0_PATH, load_golden
@@ -13,10 +13,12 @@ script = importlib.import_module("scripts.show_extraction")
 
 
 def test_format_facts_shows_value_confidence_and_quote() -> None:
-    text = script.format_facts(ExtractedFacts.model_validate(GOOD_ANSWER))
+    domains = [fact("biometrics", "face scan"), fact("employment", "at work")]
+    text = script.format_facts(ExtractedFacts.model_validate({**GOOD_ANSWER, "domains": domains}))
 
     assert 'users: reception staff  (confidence 0.90)\n    "reception staff read' in text
-    assert "infers_emotions: unknown  (confidence 0.90)\ninteracts_with_people" in text
+    assert "infers_emotions: unknown  (confidence 0.90)\nin_workplace_or_education" in text
+    assert 'domains: biometrics  (confidence 0.90)\n    "face scan"\ndomains: employment' in text
 
 
 def test_main_prints_the_facts_of_the_case(
