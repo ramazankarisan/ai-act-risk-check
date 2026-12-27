@@ -21,6 +21,7 @@ uv run python scripts/download_ai_act.py        # fetch both AI Act HTML version
 uv run python -m ai_act_check.corpus            # build data/corpus/ai_act_chunks.jsonl
 uv run python -m scripts.corpus_diff            # compare 2024 text with law in force -> reports/corpus-diff.md
 uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c  # eval baseline (needs az login)
+uv run --env-file .env python -m scripts.show_extraction high_risk-001  # print the extracted facts of one golden case
 ```
 
 ## Guardrails
@@ -61,13 +62,15 @@ Delegation rules:
 |---|---|
 | `src/ai_act_check/` | Application package (core, interfaces, adapters, API) |
 | `src/ai_act_check/api.py` | FastAPI app |
-| `src/ai_act_check/ports.py` | `LLMClient` and `Retriever` Protocols the core depends on |
+| `src/ai_act_check/ports.py` | `LLMClient`, `Retriever` and `Extractor` Protocols the core depends on |
 | `src/ai_act_check/adapters/` | Port implementations: BM25 retriever, Microsoft Foundry LLM client |
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
+| `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |
+| `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (not connected to the baseline yet) |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
 | `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |
-| `scripts/` | One-off scripts: `download_ai_act.py`, `corpus_diff.py` |
+| `scripts/` | One-off scripts: `download_ai_act.py`, `corpus_diff.py`, `show_extraction.py` |
 | `tests/` | pytest tests |
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |
 | `data/corpus/` | Generated chunk files (`ai_act_chunks.jsonl`); rebuild with `python -m ai_act_check.corpus` |
@@ -80,7 +83,7 @@ Delegation rules:
 ## Architecture rule
 
 - The core is vendor-neutral: pydantic, pytest, and later LangGraph and OpenTelemetry.
-- Cloud services sit behind small `typing.Protocol` interfaces: `LLMClient`, `Retriever`, later `Extractor`.
+- Cloud services sit behind small `typing.Protocol` interfaces: `LLMClient`, `Retriever`, `Extractor`.
 - Azure is the first implementation, not a dependency of the core. Never import a vendor SDK in core modules.
 
 ## Rules
