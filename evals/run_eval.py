@@ -48,6 +48,8 @@ REVIEW_RATE = "review rate"
 # relying on them. Reasoning tokens are billed as output tokens.
 PRICES_USD_PER_1M: dict[str, tuple[float, float]] = {
     "gpt-5-mini": (0.25, 2.00),
+    # Global Standard, short context, from the Azure Retail Prices API on 2026-12-27.
+    "gpt-6-luna": (0.10, 0.50),
 }
 
 
