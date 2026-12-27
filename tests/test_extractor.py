@@ -354,6 +354,36 @@ def test_quote_in_text_does_not_cut_numbers(quote: str, text: str, expected: boo
     assert quote_in_text(quote, text) is expected
 
 
+# As pasted from Word: curly quotes, a curly apostrophe and a non-breaking space.
+WORD_TEXT = "The tool reads patients\u2019 files and flags \u201curgent\u201d cases for\u00a0staff."
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "reads patients' files",
+        "reads patients\u2019 files",
+        'flags "urgent" cases for staff',
+        "flags \u201eurgent\u201c cases",  # German style quotes
+    ],
+)
+def test_quote_from_word_text_is_found_and_stored_unchanged(quote: str) -> None:
+    llm = FakeLLM(answer_with(purpose=fact("triage", quote)))
+
+    facts = LLMExtractor(llm).extract(WORD_TEXT)
+
+    assert facts.purpose.confidence == 0.9
+    assert facts.purpose.evidence == quote
+
+
+def test_curly_quote_is_found_in_straight_text() -> None:
+    assert quote_in_text("the patient\u2019s \u2018file\u2019", "Reads the patient's 'file' first")
+
+
+def test_single_and_double_quotes_stay_different() -> None:
+    assert not quote_in_text("flags 'urgent' cases", WORD_TEXT)
+
+
 def test_quote_from_the_prompt_is_not_evidence() -> None:
     # The user message starts with "Description:", but the use case does not say that.
     facts = extract(answer_with(users=fact("someone", "Description: Mailfold Clinics")))
