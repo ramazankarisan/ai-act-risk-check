@@ -7,7 +7,7 @@ Usage (from the repo root, signed in with `az login`):
 
     uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c
 
-Writes reports/eval-<tag>-<provider>.md (defaults: 3 runs, tag v0).
+Writes reports/eval-<tag>-<provider>.md (3 runs by default).
 """
 
 import argparse
@@ -286,18 +286,24 @@ def _stability_row(case_runs: Sequence[CaseRun]) -> str:
     )
 
 
+def _call_cost(r: CaseRun) -> float:
+    """Estimated USD cost of one LLM call; 0.0 if its model has no price."""
+    usage = r.result.usage
+    return estimate_cost(usage.model, usage.input_tokens, usage.output_tokens) or 0.0
+
+
 def _cost_section(all_runs: Sequence[Sequence[CaseRun]]) -> str:
     """Token totals, estimated cost and latency percentiles over all runs."""
     runs = _flatten(all_runs)
-    models = _models(runs)
     input_tokens = sum(r.result.usage.input_tokens for r in runs)
     output_tokens = sum(r.result.usage.output_tokens for r in runs)
     latencies = [r.result.usage.latency_ms for r in runs]
-    # One price only makes sense when every call used the same model.
-    cost = estimate_cost(models[0], input_tokens, output_tokens) if len(models) == 1 else None
-    if cost is None:
-        cost_text = per_run_text = "n/a (no price configured)"
+    unpriced = [model for model in _models(runs) if price_for(model) is None]
+    if unpriced:
+        cost_text = per_run_text = f"n/a (no price configured for {', '.join(unpriced)})"
     else:
+        # Priced per call, because the provider may report different model ids.
+        cost = sum(_call_cost(r) for r in runs)
         cost_text, per_run_text = f"${cost:.4f}", f"${cost / len(all_runs):.4f}"
     return "\n".join(
         [
@@ -328,10 +334,11 @@ def _answers_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
         for number, r in enumerate(case_runs, start=1):
             pred, usage = r.prediction, r.result.usage
             tokens = usage.input_tokens + usage.output_tokens
+            reasoning = " ".join(r.result.answer.reasoning.split())  # keep it on one line
             flag = ", flagged" if pred.flagged else ""
             lines.append(
                 f"- **Run {number}: {pred.predicted_class}{flag}**, cited"
-                f" {_ids(pred.cited_articles)}. {r.result.answer.reasoning}"
+                f" {_ids(pred.cited_articles)}. {reasoning}"
                 f" ({usage.latency_ms:,.0f} ms, {tokens:,} tokens)"
             )
         lines.append("")
@@ -365,7 +372,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--provider", choices=PROVIDERS, required=True)
     parser.add_argument("--golden", type=Path, default=GOLDEN_V0_PATH)
     parser.add_argument("--runs", type=int, default=DEFAULT_RUNS, help="times to run every case")
-    parser.add_argument("--tag", default="v0", help="report name part, e.g. v0c")
+    parser.add_argument("--tag", required=True, help="report name part, e.g. v0c")
     args = parser.parse_args(argv)
     if args.runs < 1:
         parser.error("--runs must be at least 1")
