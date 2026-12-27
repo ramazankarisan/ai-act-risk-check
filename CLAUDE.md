@@ -67,6 +67,7 @@ Delegation rules:
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
 | `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |
 | `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (not connected to the baseline yet) |
+| `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (hand-written, stub for now) |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
 | `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |
@@ -74,6 +75,7 @@ Delegation rules:
 | `tests/` | pytest tests |
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |
 | `data/corpus/` | Generated chunk files (`ai_act_chunks.jsonl`); rebuild with `python -m ai_act_check.corpus` |
+| `data/rules/` | `criteria_map.yaml`: facts -> chunk ids to check |
 | `evals/` | Golden set, eval metrics and `run_eval.py` (runs every case N times, writes `reports/eval-<tag>-<provider>.md`) |
 | `reports/` | Eval run outputs and baselines |
 | `.github/workflows/` | CI (`ci.yml`) and dependency audit (`security.yml`) |
@@ -98,6 +100,8 @@ Delegation rules:
 - **Golden set**: Claude may draft golden cases, always with `review_status: draft` and a `source`
   (chunk ids or a named Commission guideline). Only the maintainer sets `accepted` or `changed`.
   Never change the label, source or status of a case that is not `draft`.
+- **Criteria map**: Claude may draft rows, always with `review_status: draft` and a `source`.
+  Only the maintainer sets `accepted` or `changed`.
 - **Tests**: pytest tests may be generated, including tests for the rules node and metrics.
   CI and hooks check them.
 - **Dependencies**: ask before adding any dependency not listed in the current step, including dev tools.
