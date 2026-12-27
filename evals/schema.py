@@ -45,6 +45,9 @@ class GoldenCase(BaseModel):
 
     Flags: `should_flag` means the case is uncertain and needs a human decision. It does not
     mean severe: a clearly prohibited practice has `should_flag: False`.
+
+    expected_class is the risk class under the law in the corpus version. It does not say
+    whether the duties already apply (e.g. Annex III duties start on 2027-12-02).
     """
 
     model_config = ConfigDict(extra="forbid")  # a misspelled field name is an error
