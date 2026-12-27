@@ -11,9 +11,16 @@ logger = logging.getLogger(__name__)
 UNKNOWN = "unknown"
 MAX_QUOTE_WORDS = 12
 
+# Used in the JSON schema and in the extractor prompt, so the two cannot drift apart.
+GENERATES_CONTENT_DEFINITION = (
+    "True if the system creates new text, images, audio or video, including the replies of a "
+    "generative chatbot. False only if the description says outputs are prewritten or selected "
+    "from fixed texts. Unknown if the description does not say how outputs are made."
+)
+
 # A quote must not start or end inside a word or number of the text. `(?<!x)` means "not
 # preceded by x" and `(?!x)` means "not followed by x".
-_NOT_INSIDE_BEFORE = r"(?<!\w)(?<!\d[.,])(?<!\s-)"  # "smart", "1.5", " -5"
+_NOT_INSIDE_BEFORE = r"(?<!\w)(?<!\d[.,])(?<!(?<!\w)-)"  # "smart", "1.5", "-5" but not "2023-2024"
 _NOT_INSIDE_AFTER = r"(?!\w)(?![.,]\d)"  # "chatbot", "1.5"
 
 
@@ -63,7 +70,7 @@ class ExtractedFacts(BaseModel):
     infers_emotions: Fact[Answer]
     in_workplace_or_education: Fact[Answer]
     interacts_with_people: Fact[Answer]
-    generates_content: Fact[Answer]
+    generates_content: Fact[Answer] = Field(description=GENERATES_CONTENT_DEFINITION)
 
 
 def quote_in_text(quote: str, text: str) -> bool:
@@ -89,19 +96,34 @@ def check_evidence(facts: ExtractedFacts, description: str) -> ExtractedFacts:
 
     A known value must not be empty and needs a quote from the description. "unknown" needs
     none, but if it comes with a quote, that quote must be real too. Spellings such as
-    "Unknown" become "unknown". Each entry of `domains` is checked on its own.
+    "Unknown" become "unknown". Each entry of `domains` is checked on its own, then
+    contradictions and duplicates are removed.
     """
-    checked: dict[str, Fact[str] | list[Fact[str]]] = {}
+    checked: dict[str, object] = {}
     for name in ExtractedFacts.model_fields:
-        field: Fact[str] | list[Fact[str]] = getattr(facts, name)
-        if isinstance(field, list):
-            checked[name] = [_check_fact(name, fact, description) for fact in field]
-        else:
-            checked[name] = _check_fact(name, field, description)
-    return facts.model_copy(update=checked)
+        if name != "domains":
+            checked[name] = _check_fact(name, getattr(facts, name), description)
+    domains = [_check_fact("domains", fact, description) for fact in facts.domains]
+    return facts.model_copy(update={**checked, "domains": _clean_domains(domains)})
 
 
-def _check_fact(name: str, fact: Fact[str], description: str) -> Fact[str]:
+def _clean_domains(domains: list[Fact[Domain]]) -> list[Fact[Domain]]:
+    """Return one entry per area, the most confident one, without contradictions.
+
+    `other` and `unknown` mean "no Annex III area", so they are dropped if an area is listed,
+    even one with confidence 0: a possible area must stay visible. `other` beats `unknown`.
+    """
+    best: dict[Domain, Fact[Domain]] = {}
+    for fact in domains:
+        if fact.value not in best or fact.confidence > best[fact.value].confidence:
+            best[fact.value] = fact
+    for fallback in (Domain.UNKNOWN, Domain.OTHER):
+        if len(best) > 1:
+            best.pop(fallback, None)
+    return list(best.values())
+
+
+def _check_fact[T: str](name: str, fact: Fact[T], description: str) -> Fact[T]:
     """Check one fact and log a warning if its quote is longer than `MAX_QUOTE_WORDS`."""
     n_words = len(fact.evidence.split())
     if n_words > MAX_QUOTE_WORDS:
@@ -112,14 +134,14 @@ def _check_fact(name: str, fact: Fact[str], description: str) -> Fact[str]:
     return fact if _is_supported(fact, description) else _without_confidence(fact)
 
 
-def _is_supported(fact: Fact[str], description: str) -> bool:
+def _is_supported[T: str](fact: Fact[T], description: str) -> bool:
     """True if the fact has a value and a real quote, or is "unknown" without a quote."""
     if fact.value == UNKNOWN and not fact.evidence.strip():
         return True
     return bool(fact.value.strip()) and quote_in_text(fact.evidence, description)
 
 
-def _without_confidence(fact: Fact[str]) -> Fact[str]:
+def _without_confidence[T: str](fact: Fact[T]) -> Fact[T]:
     """Return a copy of the fact with confidence 0; value and quote stay visible."""
     return fact.model_copy(update={"confidence": 0.0})
 
