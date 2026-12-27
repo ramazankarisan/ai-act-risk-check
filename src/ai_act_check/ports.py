@@ -9,6 +9,7 @@ from typing import Protocol
 from pydantic import BaseModel
 
 from ai_act_check.corpus import Chunk
+from ai_act_check.facts import ExtractedFacts
 
 
 class Usage(BaseModel):
@@ -37,4 +38,12 @@ class Retriever(Protocol):
 
     def search(self, query: str, top_k: int = 8) -> list[Chunk]:
         """Return up to `top_k` chunks, best match first."""
+        ...
+
+
+class Extractor(Protocol):
+    """Anything that reads the facts about an AI system out of its description."""
+
+    def extract(self, description: str) -> ExtractedFacts:
+        """Return the facts; what the description does not say is "unknown"."""
         ...
