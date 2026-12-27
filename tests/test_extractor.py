@@ -9,7 +9,13 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from ai_act_check.extractor import SYSTEM_PROMPT, LLMExtractor
-from ai_act_check.facts import Answer, Domain, ExtractedFacts, quote_in_text
+from ai_act_check.facts import (
+    GENERATES_CONTENT_DEFINITION,
+    Answer,
+    Domain,
+    ExtractedFacts,
+    quote_in_text,
+)
 from ai_act_check.ports import Extractor, Usage
 
 DESCRIPTION = """\
@@ -153,6 +159,42 @@ def test_a_system_can_have_several_domains_each_with_its_own_check() -> None:
     assert [entry.confidence for entry in facts.domains] == [0.9, 0.0]
 
 
+@pytest.mark.parametrize(
+    ("listed", "kept"),
+    [
+        (["unknown", "employment"], ["employment"]),
+        (["employment", "other"], ["employment"]),
+        (["unknown", "other"], ["other"]),
+        (["unknown", "other", "education", "employment"], ["education", "employment"]),
+        (["unknown", "unknown"], ["unknown"]),
+    ],
+)
+def test_contradictory_domains_are_cleaned(listed: list[str], kept: list[str]) -> None:
+    domains = [fact(d, "" if d == "unknown" else "Mailfold Clinics") for d in listed]
+
+    facts = extract(answer_with(domains=domains))
+
+    assert [entry.value for entry in facts.domains] == kept
+
+
+@pytest.mark.parametrize("invented_first", [True, False])
+def test_duplicate_domain_keeps_the_entry_with_real_evidence(invented_first: bool) -> None:
+    real, invented = fact("employment", "Mailfold Clinics"), fact("employment", "not in the text")
+    domains = [invented, real] if invented_first else [real, invented]
+
+    facts = extract(answer_with(domains=domains))
+
+    assert [(d.evidence, d.confidence) for d in facts.domains] == [("Mailfold Clinics", 0.9)]
+
+
+def test_area_with_invented_quote_is_not_hidden_by_other() -> None:
+    domains = [fact("employment", "not in the text"), fact("other", "Mailfold Clinics")]
+
+    facts = extract(answer_with(domains=domains))
+
+    assert [(d.value, d.confidence) for d in facts.domains] == [(Domain.EMPLOYMENT, 0.0)]
+
+
 def test_in_workplace_or_education_is_checked_like_the_other_answers() -> None:
     facts = extract(answer_with(in_workplace_or_education=fact("true", "reception staff")))
     invented = extract(answer_with(in_workplace_or_education=fact("true", "at school")))
@@ -160,6 +202,31 @@ def test_in_workplace_or_education_is_checked_like_the_other_answers() -> None:
     assert facts.in_workplace_or_education.value is Answer.TRUE
     assert facts.in_workplace_or_education.confidence == 0.9
     assert invented.in_workplace_or_education.confidence == 0
+
+
+@pytest.mark.parametrize(
+    ("description", "value", "evidence"),
+    [
+        ("A chatbot writes a new reply to every question.", "true", "writes a new reply"),
+        ("A chatbot picks its replies from fixed texts.", "false", "replies from fixed texts"),
+        ("A chatbot answers questions about parking.", "unknown", ""),
+    ],
+    ids=["true-creates-new-text", "false-fixed-texts", "unknown-not-stated"],
+)
+def test_generates_content_keeps_each_answer(description: str, value: str, evidence: str) -> None:
+    llm = FakeLLM(answer_with(generates_content=fact(value, evidence)))
+
+    facts = LLMExtractor(llm).extract(description)
+
+    assert facts.generates_content.value is Answer(value)
+    assert facts.generates_content.confidence == 0.9
+
+
+def test_generates_content_definition_is_in_the_prompt_and_the_schema() -> None:
+    schema = ExtractedFacts.model_json_schema()
+
+    assert GENERATES_CONTENT_DEFINITION in SYSTEM_PROMPT
+    assert schema["properties"]["generates_content"]["description"] == GENERATES_CONTENT_DEFINITION
 
 
 TWELVE_WORDS = "Mailfold Clinics puts a chatbot on its website. Patients ask it about"
@@ -251,7 +318,13 @@ def test_quote_in_text(quote: str, expected: bool) -> None:
         ("1.5 million users", "It has 1.5 million users", True),
         ("costs 1", "It costs 1.5 euros", False),
         ("costs 1", "It costs 1, not 2", True),
+        ("5 million users", "It has 1,5 million users", False),
+        ("costs 1", "It costs 1,5 euros", False),
         ("5% growth", "It shows -5% growth", False),
+        ("5 percent", "-5 percent this year", False),
+        ("5 percent", "Growth (-5 percent) this year", False),
+        ("sorts people", "it resorts people", False),
+        ("sort people", "they sort peoples", False),
         ("2024 pilot", "The 2023-2024 pilot", True),
         ("_ _", "A form _ _ field", False),
         ("- -", "One - - two", False),
