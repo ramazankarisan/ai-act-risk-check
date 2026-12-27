@@ -35,3 +35,6 @@ Review of the 12 cases in [`golden/v0.yaml`](golden/v0.yaml), done by the mainta
 5. **Flag means uncertain, not severe.** Written into the `GoldenCase` docstring and the
    `v0.yaml` header. `flag_recall` is reported together with `review_rate`, so flagging
    every case is not free.
+
+2026-12-27: corpus moved to the consolidated AI Act of 2026-07-27. art-4 was split into
+art-4-1 to art-4-3; minimal-001 and minimal-002 now accept art-4-1. Labels unchanged.
