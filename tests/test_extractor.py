@@ -2,6 +2,7 @@
 
 import copy
 import json
+import logging
 from typing import Any
 
 import pytest
@@ -22,20 +23,21 @@ def fact(value: str, evidence: str = "", confidence: float = 0.9) -> dict[str, A
 
 
 # A correct answer for DESCRIPTION, as the raw JSON an LLM would return.
-GOOD_ANSWER: dict[str, dict[str, Any]] = {
+GOOD_ANSWER: dict[str, Any] = {
     "purpose": fact("answer patients' questions", "Patients ask it about opening hours"),
     "users": fact("reception staff", "reception staff read the chat logs"),
     "affected_persons": fact("patients", "Patients"),
     "data_types": fact("chat logs", "chat logs"),
-    "domain": fact("other", "Mailfold Clinics"),
+    "domains": [fact("essential_services", "Mailfold Clinics")],
     "uses_biometrics": fact("unknown"),
     "infers_emotions": fact("unknown"),
+    "in_workplace_or_education": fact("unknown"),
     "interacts_with_people": fact("true", "puts a chatbot on its website"),
     "generates_content": fact("unknown", confidence=0.4),
 }
 
 
-def answer_with(**changes: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def answer_with(**changes: object) -> dict[str, Any]:
     """Return a copy of the correct answer with some fields replaced."""
     return {**copy.deepcopy(GOOD_ANSWER), **changes}
 
@@ -63,15 +65,16 @@ def extract(answer: object) -> ExtractedFacts:
 
 
 def confidences(facts: ExtractedFacts) -> dict[str, float]:
-    """Return the confidence of every field."""
-    return {name: getattr(facts, name).confidence for name in ExtractedFacts.model_fields}
+    """Return the confidence of every field except the list `domains`."""
+    names = [name for name in ExtractedFacts.model_fields if name != "domains"]
+    return {name: getattr(facts, name).confidence for name in names}
 
 
 def test_normal_case_keeps_values_and_confidence() -> None:
     facts = extract(GOOD_ANSWER)
 
     assert facts.model_dump(mode="json") == GOOD_ANSWER
-    assert facts.domain.value is Domain.OTHER
+    assert facts.domains[0].value is Domain.ESSENTIAL_SERVICES
     assert facts.interacts_with_people.value is Answer.TRUE
 
 
@@ -101,10 +104,10 @@ def test_known_value_without_quote_gets_zero_confidence(evidence: str) -> None:
 
 
 def test_unknown_needs_no_quote() -> None:
-    facts = extract(answer_with(purpose=fact("unknown"), domain=fact("unknown")))
+    facts = extract(answer_with(purpose=fact("unknown"), domains=[fact("unknown")]))
 
     assert facts.purpose.confidence == 0.9
-    assert facts.domain.confidence == 0.9
+    assert facts.domains[0].confidence == 0.9
     assert facts.infers_emotions.value is Answer.UNKNOWN
     assert facts.infers_emotions.confidence == 0.9
 
@@ -135,7 +138,56 @@ def test_unknown_with_an_invented_quote_gets_zero_confidence() -> None:
     assert facts.infers_emotions.confidence == 0
 
 
-def missing_field() -> dict[str, dict[str, Any]]:
+def test_a_system_can_have_several_domains_each_with_its_own_check() -> None:
+    domains = [
+        fact("essential_services", "Mailfold Clinics"),
+        fact("employment", "staff are evaluated by the chatbot"),  # invented
+    ]
+
+    facts = extract(answer_with(domains=domains))
+
+    assert [entry.value for entry in facts.domains] == [
+        Domain.ESSENTIAL_SERVICES,
+        Domain.EMPLOYMENT,
+    ]
+    assert [entry.confidence for entry in facts.domains] == [0.9, 0.0]
+
+
+def test_in_workplace_or_education_is_checked_like_the_other_answers() -> None:
+    facts = extract(answer_with(in_workplace_or_education=fact("true", "reception staff")))
+    invented = extract(answer_with(in_workplace_or_education=fact("true", "at school")))
+
+    assert facts.in_workplace_or_education.value is Answer.TRUE
+    assert facts.in_workplace_or_education.confidence == 0.9
+    assert invented.in_workplace_or_education.confidence == 0
+
+
+TWELVE_WORDS = "Mailfold Clinics puts a chatbot on its website. Patients ask it about"
+THIRTEEN_WORDS = f"{TWELVE_WORDS} opening"
+
+
+def test_long_quote_logs_a_warning_but_keeps_its_confidence(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    long_domain = fact("essential_services", THIRTEEN_WORDS)
+    with caplog.at_level(logging.WARNING):
+        facts = extract(answer_with(purpose=fact("answers", THIRTEEN_WORDS), domains=[long_domain]))
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "purpose: quote has 13 words, max is 12",
+        "domains: quote has 13 words, max is 12",
+    ]
+    assert facts.purpose.confidence == 0.9
+
+
+def test_quote_of_twelve_words_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        extract(answer_with(purpose=fact("answers", TWELVE_WORDS)))
+
+    assert caplog.records == []
+
+
+def missing_field() -> dict[str, Any]:
     """The correct answer without its last field."""
     return {name: value for name, value in GOOD_ANSWER.items() if name != "generates_content"}
 
@@ -144,13 +196,24 @@ def missing_field() -> dict[str, dict[str, Any]]:
     "answer",
     [
         missing_field(),
-        answer_with(domain=fact("healthcare", "Mailfold Clinics")),
+        answer_with(domains=[fact("healthcare", "Mailfold Clinics")]),
+        answer_with(domains=[]),
+        answer_with(domains=fact("other", "Mailfold Clinics")),
         answer_with(uses_biometrics=fact("maybe")),
         answer_with(purpose=fact("unknown", confidence=1.5)),
         answer_with(purpose=fact("unknown", confidence=-0.1)),
         "not an object",
     ],
-    ids=["missing-field", "bad-domain", "bad-answer", "too-high", "negative", "no-object"],
+    ids=[
+        "missing-field",
+        "bad-domain",
+        "no-domain",
+        "domain-not-a-list",
+        "bad-answer",
+        "too-high",
+        "negative",
+        "no-object",
+    ],
 )
 def test_invalid_output_raises(answer: object) -> None:
     with pytest.raises(ValidationError):

@@ -1,11 +1,15 @@
 """Facts extracted from a use-case description, and the check that their evidence is real."""
 
+import logging
 import re
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+logger = logging.getLogger(__name__)
+
 UNKNOWN = "unknown"
+MAX_QUOTE_WORDS = 12
 
 # A quote must not start or end inside a word or number of the text. `(?<!x)` means "not
 # preceded by x" and `(?!x)` means "not followed by x".
@@ -54,9 +58,10 @@ class ExtractedFacts(BaseModel):
     users: Fact[str]
     affected_persons: Fact[str]
     data_types: Fact[str]
-    domain: Fact[Domain]
+    domains: list[Fact[Domain]] = Field(min_length=1)  # one entry with its own quote per area
     uses_biometrics: Fact[Answer]
     infers_emotions: Fact[Answer]
+    in_workplace_or_education: Fact[Answer]
     interacts_with_people: Fact[Answer]
     generates_content: Fact[Answer]
 
@@ -80,19 +85,31 @@ def _is_long_enough(quote: str) -> bool:
 
 
 def check_evidence(facts: ExtractedFacts, description: str) -> ExtractedFacts:
-    """Return a copy of the facts where every field without real evidence has confidence 0.
+    """Return a copy of the facts where every fact without real evidence has confidence 0.
 
     A known value must not be empty and needs a quote from the description. "unknown" needs
     none, but if it comes with a quote, that quote must be real too. Spellings such as
-    "Unknown" become "unknown".
+    "Unknown" become "unknown". Each entry of `domains` is checked on its own.
     """
-    checked: dict[str, Fact[str]] = {}
+    checked: dict[str, Fact[str] | list[Fact[str]]] = {}
     for name in ExtractedFacts.model_fields:
-        fact: Fact[str] = getattr(facts, name)
-        if _normalise(fact.value) == UNKNOWN:
-            fact = fact.model_copy(update={"value": type(fact.value)(UNKNOWN)})
-        checked[name] = fact if _is_supported(fact, description) else _without_confidence(fact)
+        field: Fact[str] | list[Fact[str]] = getattr(facts, name)
+        if isinstance(field, list):
+            checked[name] = [_check_fact(name, fact, description) for fact in field]
+        else:
+            checked[name] = _check_fact(name, field, description)
     return facts.model_copy(update=checked)
+
+
+def _check_fact(name: str, fact: Fact[str], description: str) -> Fact[str]:
+    """Check one fact and log a warning if its quote is longer than `MAX_QUOTE_WORDS`."""
+    n_words = len(fact.evidence.split())
+    if n_words > MAX_QUOTE_WORDS:
+        # Only the length: a description may contain details that do not belong in a log.
+        logger.warning("%s: quote has %d words, max is %d", name, n_words, MAX_QUOTE_WORDS)
+    if _normalise(fact.value) == UNKNOWN:
+        fact = fact.model_copy(update={"value": type(fact.value)(UNKNOWN)})
+    return fact if _is_supported(fact, description) else _without_confidence(fact)
 
 
 def _is_supported(fact: Fact[str], description: str) -> bool:

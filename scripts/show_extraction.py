@@ -23,13 +23,14 @@ def find_case(case_id: str, cases: Sequence[GoldenCase]) -> GoldenCase:
 
 
 def format_facts(facts: ExtractedFacts) -> str:
-    """Render one block per field: value, confidence and evidence quote."""
+    """Render one block per fact: value, confidence and evidence quote."""
     lines = []
     for name in ExtractedFacts.model_fields:
-        fact = getattr(facts, name)
-        lines.append(f"{name}: {fact.value}  (confidence {fact.confidence:.2f})")
-        if fact.evidence:
-            lines.append(f'    "{fact.evidence}"')
+        field = getattr(facts, name)
+        for fact in field if isinstance(field, list) else [field]:
+            lines.append(f"{name}: {fact.value}  (confidence {fact.confidence:.2f})")
+            if fact.evidence:
+                lines.append(f'    "{fact.evidence}"')
     return "\n".join(lines)
 
 
