@@ -27,8 +27,11 @@ Fields:
   - migration: migration, asylum and border control.
   - justice_and_democracy: courts, dispute resolution, elections.
   - other: the area is stated, but it is none of the above.
-- uses_biometrics: it processes data about a person's body, face, voice or movement.
-- infers_emotions: it infers emotions or intentions of people.
+- uses_biometrics: it technically analyses physical or behavioural characteristics of a person,
+  such as face, voice, gaze, gait or typing pattern. Other personal data, such as weight or
+  location, is not enough.
+- infers_emotions: it infers emotions or intentions of people, such as anger or boredom.
+  Physical states such as tiredness or pain are not emotions.
 - interacts_with_people: the system itself talks or writes with people, for example a chatbot.
   Operating a tool or reading its output is not enough.
 - generates_content: it generates or manipulates synthetic images, audio, video or text.
@@ -37,8 +40,8 @@ Fields:
 For each field give:
 - value: a short phrase, or one of the allowed values.
 - confidence: 0 to 1, how clearly the description supports the value.
-- evidence: a short quote copied word for word from the description. Do not shorten it with
-  "...", join separate parts or correct it.
+- evidence: the shortest quote that supports the value, at least two words, copied word for word
+  from the description. Do not shorten it with "...", join separate parts or correct it.
 
 Rules:
 - If the description does not say it, the value is "unknown" and evidence is empty. Never guess.

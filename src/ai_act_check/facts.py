@@ -7,6 +7,11 @@ from pydantic import BaseModel, Field
 
 UNKNOWN = "unknown"
 
+# A quote must not start or end inside a word or number of the text. `(?<!x)` means "not
+# preceded by x" and `(?!x)` means "not followed by x".
+_NOT_INSIDE_BEFORE = r"(?<!\w)(?<!\d[.,])(?<!\s-)"  # "smart", "1.5", " -5"
+_NOT_INSIDE_AFTER = r"(?!\w)(?![.,]\d)"  # "chatbot", "1.5"
+
 
 class Domain(StrEnum):
     """The eight areas of Annex III, plus `other` (none of them) and `unknown` (not stated)."""
@@ -59,14 +64,19 @@ class ExtractedFacts(BaseModel):
 def quote_in_text(quote: str, text: str) -> bool:
     """True if the quote appears word for word in the text, ignoring case and extra spaces.
 
-    Only whole words match: "art" is not a quote from "smart". A quote needs at least one
-    letter or digit.
+    Only whole words and numbers match: "art" is not a quote from "smart", and "5 million" is
+    not one from "1.5 million". Quotes that are too short to prove anything never match.
     """
     quote, text = _normalise(quote), _normalise(text)
-    if not re.search(r"\w", quote):
+    if not _is_long_enough(quote):
         return False
-    # (?<!\w) and (?!\w): no letter or digit directly before or after the quote.
-    return re.search(rf"(?<!\w){re.escape(quote)}(?!\w)", text) is not None
+    return re.search(_NOT_INSIDE_BEFORE + re.escape(quote) + _NOT_INSIDE_AFTER, text) is not None
+
+
+def _is_long_enough(quote: str) -> bool:
+    """True for at least two words, or one word of four or more letters ("the" is no proof)."""
+    words = re.findall(r"[^\W_]+", quote)  # letters and digits only
+    return len(words) >= 2 or any(len(word) >= 4 for word in words)
 
 
 def check_evidence(facts: ExtractedFacts, description: str) -> ExtractedFacts:

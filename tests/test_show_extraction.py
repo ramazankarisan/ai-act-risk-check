@@ -23,7 +23,9 @@ def test_main_prints_the_facts_of_the_case(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     golden = load_golden(GOLDEN_V0_PATH)[0]
-    case = golden.model_copy(update={"id": "case-x", "description": "Reception staff use it."})
+    case = golden.model_copy(
+        update={"id": "case-x", "description": "Reception staff read the chat logs."}
+    )
     monkeypatch.setattr(script, "load_golden", lambda path: [case])
     monkeypatch.setattr(script, "make_llm", lambda provider: (FakeLLM(GOOD_ANSWER), "dep-x"))
 
@@ -31,8 +33,19 @@ def test_main_prints_the_facts_of_the_case(
 
     output = capsys.readouterr().out
     assert "case-x on foundry (dep-x)" in output
-    assert "Reception staff use it." in output
-    assert "users: reception staff  (confidence 0.00)" in output  # quote is from another text
+    assert "Reception staff read the chat logs." in output
+    assert "users: reception staff  (confidence 0.90)" in output  # quote is in the description
+    assert "purpose: answer patients' questions  (confidence 0.00)" in output  # quote is not
+
+
+def test_main_does_not_hide_a_broken_golden_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(path: object) -> None:
+        raise ValueError("golden file is broken")
+
+    monkeypatch.setattr(script, "load_golden", broken)
+
+    with pytest.raises(ValueError, match="golden file is broken"):
+        script.main(["case-x"])
 
 
 def test_main_unknown_case_lists_the_known_ids(capsys: pytest.CaptureFixture[str]) -> None:
