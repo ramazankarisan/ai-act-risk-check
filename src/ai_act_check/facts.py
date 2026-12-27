@@ -18,6 +18,15 @@ GENERATES_CONTENT_DEFINITION = (
     "from fixed texts. Unknown if the description does not say how outputs are made."
 )
 
+# Word and other editors replace straight quotes and apostrophes with curly ones. The curly
+# characters are written as codes, because they are hard to tell apart in an editor.
+_STRAIGHT_QUOTES = str.maketrans(
+    {
+        **dict.fromkeys("\u2018\u2019\u201a\u201b", "'"),  # single quotes and apostrophe
+        **dict.fromkeys("\u201c\u201d\u201e\u201f", '"'),  # double quotes
+    }
+)
+
 # A quote must not start or end inside a word or number of the text. `(?<!x)` means "not
 # preceded by x" and `(?!x)` means "not followed by x".
 _NOT_INSIDE_BEFORE = r"(?<!\w)(?<!\d[.,])(?<!(?<!\w)-)"  # "smart", "1.5", "-5" but not "2023-2024"
@@ -77,7 +86,9 @@ class ExtractedFacts(BaseModel):
 
 
 def quote_in_text(quote: str, text: str) -> bool:
-    """True if the quote appears word for word in the text, ignoring case and extra spaces.
+    """True if the quote appears word for word in the text.
+
+    Case, extra spaces and curly versus straight quotes are ignored.
 
     Only whole words and numbers match: "art" is not a quote from "smart", and "5 million" is
     not one from "1.5 million". Quotes that are too short to prove anything never match.
@@ -150,5 +161,5 @@ def _without_confidence[T: str](fact: Fact[T]) -> Fact[T]:
 
 
 def _normalise(text: str) -> str:
-    """Lower-case the text and reduce every run of whitespace to one space."""
-    return " ".join(text.casefold().split())
+    """Return the text for comparison: lower case, single spaces, straight quotes."""
+    return " ".join(text.translate(_STRAIGHT_QUOTES).casefold().split())
