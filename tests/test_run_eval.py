@@ -65,11 +65,14 @@ class VaryingLLM:
 
     def __init__(self, answers: list[BaselineAnswer]) -> None:
         self.answers = iter(answers)
+        self.calls = 0
 
     def complete_json[T: BaseModel](
         self, system: str, user: str, schema: type[T]
     ) -> tuple[T, Usage]:
-        usage = Usage(model="gpt-test", input_tokens=1000, output_tokens=200, latency_ms=50.0)
+        self.calls += 1  # call 1 takes 10 ms, call 2 takes 20 ms, ...
+        latency_ms = 10.0 * self.calls
+        usage = Usage(model="gpt-test", input_tokens=1000, output_tokens=200, latency_ms=latency_ms)
         return cast(T, next(self.answers)), usage
 
 
@@ -228,7 +231,7 @@ def test_build_report_shows_na_cost_when_no_price(monkeypatch: pytest.MonkeyPatc
 
     report = run_eval.build_report([runs], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
 
-    assert "n/a (no price configured)" in report
+    assert "n/a (no price configured for gpt-test-2025)" in report
 
 
 def test_build_report_shows_cost_when_price_configured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -260,7 +263,7 @@ def test_main_writes_report_for_provider(monkeypatch: pytest.MonkeyPatch, tmp_pa
     monkeypatch.setattr(run_eval, "make_llm", lambda provider: (FakeLLM(), "dep-x"))
     monkeypatch.setattr(BM25Retriever, "from_corpus", lambda: FakeRetriever())
 
-    run_eval.main(["--provider", "foundry"])
+    run_eval.main(["--provider", "foundry", "--tag", "v0"])
 
     report = (tmp_path / "eval-v0-foundry.md").read_text()
     assert "# Eval v0: baseline on foundry" in report
@@ -371,6 +374,14 @@ def test_agreement_is_one_when_every_run_differs() -> None:
     assert run_eval.agreement([runs[0] for runs in all_runs]) == 1
 
 
+def test_agreement_of_a_two_two_split_is_two() -> None:
+    minimal, unclear = make_answer(RiskClass.MINIMAL, []), make_answer(RiskClass.UNCLEAR, [])
+    llm = VaryingLLM([minimal, unclear, minimal, unclear])
+    all_runs = run_eval.run_many(CASES[:1], llm, FakeRetriever(), n_runs=4)
+
+    assert run_eval.agreement([runs[0] for runs in all_runs]) == 2
+
+
 def test_report_shows_stability_per_case() -> None:
     report = varying_report()
 
@@ -428,11 +439,111 @@ def test_main_runs_option(
     monkeypatch.setattr(run_eval, "make_llm", lambda provider: (FakeLLM(), "dep-x"))
     monkeypatch.setattr(BM25Retriever, "from_corpus", lambda: FakeRetriever())
 
-    run_eval.main(["--provider", "foundry", *extra_args])
+    run_eval.main(["--provider", "foundry", "--tag", "v0", *extra_args])
 
     assert f"- Runs: {n_runs}\n" in (tmp_path / "eval-v0-foundry.md").read_text()
 
 
 def test_main_rejects_zero_runs() -> None:
     with pytest.raises(SystemExit):
-        run_eval.main(["--provider", "foundry", "--runs", "0"])
+        run_eval.main(["--provider", "foundry", "--tag", "v0", "--runs", "0"])
+
+
+def test_main_requires_a_tag(capsys: pytest.CaptureFixture[str]) -> None:
+    """Without a default tag, an older report is never overwritten by accident."""
+    with pytest.raises(SystemExit):
+        run_eval.main(["--provider", "foundry"])
+
+    assert "--tag" in capsys.readouterr().err
+
+
+def report_for(answers: list[BaselineAnswer]) -> str:
+    """Build a report from the given answers, in call order: c1 and c2 of run 1, then run 2."""
+    all_runs = run_eval.run_many(
+        TWO_CASES, VaryingLLM(answers), FakeRetriever(), n_runs=len(answers) // 2
+    )
+    return run_eval.build_report(all_runs, "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
+
+
+def c1_report(c1_answers: list[BaselineAnswer]) -> str:
+    """Build a report where c1 gets the given answers, one per run, and c2 is always right."""
+    right_c2 = make_answer(RiskClass.HIGH_RISK, ["art-6-2"], needs_review=True)
+    return report_for([answer for c1 in c1_answers for answer in (c1, right_c2)])
+
+
+def test_report_does_not_count_a_flagged_error_as_silent_miss() -> None:
+    wrong_flagged = make_answer(RiskClass.MINIMAL, [], needs_review=True)
+    wrong_silent = make_answer(RiskClass.MINIMAL, [])
+
+    report = c1_report([wrong_flagged, wrong_flagged, wrong_silent])
+
+    # correct, flagged, should flag, silent misses
+    assert table_row(report, "c1")[4:8] == ["0/3", "2/3", "no", "1/3"]
+
+
+def test_report_keeps_precision_and_recall_apart() -> None:
+    one_extra_citation = make_answer(RiskClass.PROHIBITED, ["art-5-1-f", "art-6-2"])
+
+    report = c1_report([one_extra_citation])
+
+    assert table_row(report, "c1")[8:10] == ["0.50", "1.00"]
+
+
+def test_report_marks_only_flagged_answers() -> None:
+    flagged = make_answer(RiskClass.UNCLEAR, [], needs_review=True)
+    not_flagged = make_answer(RiskClass.MINIMAL, [])
+
+    report = c1_report([flagged, not_flagged])
+
+    assert "- **Run 1: unclear, flagged**, cited -." in report
+    assert "- **Run 2: minimal**, cited -." in report
+
+
+def test_report_measures_worst_review_rate_against_the_ideal() -> None:
+    # The ideal is 0.50 (c2 needs a flag, c1 does not), so 0.00 is worse than 0.50.
+    no_flag = make_answer(RiskClass.PROHIBITED, [])
+    flag = make_answer(RiskClass.HIGH_RISK, [], needs_review=True)
+
+    report = report_for([no_flag, no_flag, no_flag, flag])
+
+    assert table_row(report, "review rate")[1:] == ["0.25", "0.00", "0.00", "0.50"]
+    assert "close to 0.50" in report
+
+
+def test_worst_review_rate_tie_is_not_decided_by_float_noise() -> None:
+    # 0.3 - 0.1 and 0.5 - 0.3 differ in the last digit of a float, but are the same distance.
+    assert run_eval.worst_value(run_eval.REVIEW_RATE, [0.1, 0.5], ideal_rate=0.3) == 0.1
+
+
+def test_report_keeps_multi_line_reasoning_on_one_line() -> None:
+    answer = make_answer(RiskClass.MINIMAL, [], reasoning="First.\n\n## Fake\n- **Run 9: x**")
+
+    report = c1_report([answer])
+
+    assert "First. ## Fake - **Run 9: x** (10 ms" in report
+
+
+def test_report_latency_percentiles_cover_all_runs() -> None:
+    report = varying_report()  # six calls: 10, 20, ... 60 ms
+
+    assert table_row(report, "latency p50")[1] == "30 ms"
+    assert table_row(report, "latency p95")[1] == "60 ms"
+
+
+def test_report_cost_adds_up_different_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_eval, "PRICES_USD_PER_1M", {"cheap": (1.0, 1.0), "dear": (10.0, 10.0)})
+    all_runs = [
+        run_eval.run(TWO_CASES, FakeLLM(model), FakeRetriever()) for model in ("cheap", "dear")
+    ]
+
+    report = run_eval.build_report(all_runs, "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
+
+    # 2,400 tokens at $1 plus 2,400 tokens at $10 per 1M tokens
+    assert table_row(report, "estimated cost")[1] == "$0.0264"
+
+
+def test_build_report_rejects_runs_with_different_cases() -> None:
+    full, partial = varying_runs()[0], varying_runs()[1][:1]
+
+    with pytest.raises(ValueError, match="shorter"):
+        run_eval.build_report([full, partial], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
