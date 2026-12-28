@@ -38,6 +38,9 @@ GOOD_ANSWER: dict[str, Any] = {
     "uses_biometrics": fact("unknown"),
     "infers_emotions": fact("unknown"),
     "in_workplace_or_education": fact("unknown"),
+    "scores_social_behaviour": fact("unknown"),
+    "influences_decisions": fact("unknown"),
+    "targets_vulnerable_groups": fact("unknown"),
     "interacts_with_people": fact("true", "puts a chatbot on its website"),
     "generates_content": fact("unknown", confidence=0.4),
 }
@@ -193,6 +196,23 @@ def test_area_with_invented_quote_is_not_hidden_by_other() -> None:
     facts = extract(answer_with(domains=domains))
 
     assert [(d.value, d.confidence) for d in facts.domains] == [(Domain.EMPLOYMENT, 0.0)]
+
+
+@pytest.mark.parametrize(
+    "name", ["scores_social_behaviour", "influences_decisions", "targets_vulnerable_groups"]
+)
+def test_facts_for_prohibited_practices_are_extracted_and_checked(name: str) -> None:
+    real = extract(answer_with(**{name: fact("true", "Patients ask it")}))
+    invented = extract(answer_with(**{name: fact("true", "not in the text")}))
+
+    assert getattr(real, name).value is Answer.TRUE
+    assert getattr(real, name).confidence == 0.9
+    assert getattr(invented, name).confidence == 0
+
+
+def test_the_prompt_explains_every_field() -> None:
+    for name in ExtractedFacts.model_fields:
+        assert f"- {name}: " in SYSTEM_PROMPT
 
 
 def test_in_workplace_or_education_is_checked_like_the_other_answers() -> None:

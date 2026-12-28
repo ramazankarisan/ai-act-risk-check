@@ -36,6 +36,11 @@ Fields:
   Physical states such as tiredness or pain are not emotions.
 - in_workplace_or_education: it is used on people at work or in education or training, for
   example workers, job applicants or students. Staff who only operate it are not enough.
+- scores_social_behaviour: it rates people by their behaviour or personal traits.
+- influences_decisions: it aims to change what people buy, choose or do.
+  Giving its users information for their own decisions, or deciding about people, is not enough.
+- targets_vulnerable_groups: it is aimed at children, older or disabled people, or people in
+  financial need.
 - interacts_with_people: the system itself talks or writes with people, for example a chatbot.
   Operating a tool or reading its output is not enough.
 - generates_content: {GENERATES_CONTENT_DEFINITION}
