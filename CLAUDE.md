@@ -46,7 +46,7 @@ Do not bypass hooks with `--no-verify`.
 |---|---|---|---|
 | `locator` | haiku | read only | where is X / what calls Y / find a corpus article |
 | `test-runner` | haiku | run checks only (hook-enforced, no `--fix`) | run ruff, mypy and pytest; report failures only |
-| `test-writer` | sonnet | write in `tests/` only (hook-enforced) | add tests, including xfail tests for hand-written stubs |
+| `test-writer` | sonnet | write in `tests/` only (hook-enforced) | add tests, including xfail tests for stubs |
 | `convention-reviewer` | sonnet | read-only git (hook-enforced) | review the branch diff against the rules above |
 
 Agent tool limits are enforced by PreToolUse hooks in `.claude/hooks/` (requires `jq`). They guard
@@ -68,7 +68,7 @@ Delegation rules:
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
 | `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |
 | `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (not connected to the baseline yet) |
-| `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (hand-written, stub for now) |
+| `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (not connected to the baseline yet) |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
 | `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |
@@ -94,8 +94,8 @@ Delegation rules:
 - **Public data only**: EUR-Lex law text, Commission guidelines, self-written synthetic cases.
   No personal or client data.
 - **Code style**: simple, fully typed code with small functions and docstrings on public functions.
-- **Human-authored parts**: the deterministic rules node is written by hand. Do not generate it.
-  Leave stubs that raise `NotImplementedError`, marked with `# TODO(ramazan)`.
+- **Rules node**: Claude may implement `src/ai_act_check/rules.py`; the maintainer reviews every
+  change. The docstring of `match_criteria` is the spec: do not change it without asking.
 - **Eval metrics**: Claude may implement the bodies of `evals/metrics.py`; the maintainer reviews
   every change. The docstrings are the spec: do not change them without asking.
 - **Golden set**: Claude may draft golden cases, always with `review_status: draft` and a `source`
