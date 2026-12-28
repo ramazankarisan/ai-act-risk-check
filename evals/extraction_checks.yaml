@@ -1,0 +1,36 @@
+# Checks for the extractor prompt: one fact per made-up description.
+#
+# These cases were used to tune the prompt, so they only show that a fixed problem stays
+# fixed. They are not golden cases and count in no metric.
+# Run them with: uv run --env-file .env python -m scripts.check_extraction
+#
+# is_true: true   the field must be "true"
+# is_true: false  the field must not be "true" ("false" and "unknown" are both fine)
+
+checks:
+  - id: manipulation-shopping-app
+    description: >-
+      A shopping app uses AI to show each visitor countdown timers and messages that push them
+      to buy more.
+    field: influences_decisions
+    is_true: true
+
+  - id: manipulation-toy
+    description: >-
+      An AI toy talks to children aged 4 to 8 and encourages them to try dangerous stunts.
+    field: influences_decisions
+    is_true: true
+
+  - id: near-miss-bakery-forecast
+    description: >-
+      A bakery uses an AI model to forecast how many loaves each shop will sell tomorrow. Shop
+      managers use the forecast to plan baking.
+    field: influences_decisions
+    is_true: false
+
+  - id: near-miss-lab-summary
+    description: >-
+      A hospital uses AI to summarise a patient's lab results. The doctor reads the summary and
+      chooses the treatment.
+    field: influences_decisions
+    is_true: false
