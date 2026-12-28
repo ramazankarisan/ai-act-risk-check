@@ -380,6 +380,15 @@ def test_curly_quote_is_found_in_straight_text() -> None:
     assert quote_in_text("the patient\u2019s \u2018file\u2019", "Reads the patient's 'file' first")
 
 
+@pytest.mark.parametrize(
+    ("curly", "straight"),
+    [(char, "'") for char in "\u2018\u2019\u201a\u201b"]
+    + [(char, '"') for char in "\u201c\u201d\u201e\u201f"],
+)
+def test_every_curly_character_equals_its_straight_one(curly: str, straight: str) -> None:
+    assert quote_in_text(f"flags {straight}urgent cases", f"It flags {curly}urgent cases first")
+
+
 def test_single_and_double_quotes_stay_different() -> None:
     assert not quote_in_text("flags 'urgent' cases", WORD_TEXT)
 
