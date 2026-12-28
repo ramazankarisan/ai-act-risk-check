@@ -41,11 +41,15 @@ def load_checks(path: Path = CHECKS_PATH) -> list[ExtractionCheck]:
 
 
 def run_check(check: ExtractionCheck, extractor: Extractor) -> bool:
-    """Extract the facts once, print the answer and return whether the check passed."""
+    """Extract the facts once, print the answer and return whether the check passed.
+
+    Only the value decides. The printed confidence is 0 if the evidence quote was invented.
+    """
     fact: Fact[Answer] = getattr(extractor.extract(check.description), check.field)
     passed = (fact.value == Answer.TRUE) == check.is_true
     result = "ok  " if passed else "FAIL"
-    print(f'{result} {check.id}: {check.field} = {fact.value} "{fact.evidence}"')
+    answer = f'{fact.value} ({fact.confidence:.2f}) "{fact.evidence}"'
+    print(f"{result} {check.id}: {check.field} = {answer}")
     return passed
 
 
