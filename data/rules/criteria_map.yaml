@@ -74,13 +74,16 @@ criteria:
     source: Art. 50(1); Art. 50 guidelines, point 30
     review_status: accepted
 
+  # Art. 5(1a) and (1b) limit the prohibitions in (ba) and (bb), so they are always read together.
   - id: generates-content
     when:
       generates_content: "true"
     main: generates_content
-    check_chunks: [art-50-2, art-50-4, art-5-1-ba, art-5-1-bb]
-    source: Art. 50(2) and (4), Art. 5(1)(ba) and (bb); Art. 50 guidelines, points 58-60, 65, 68
-    review_status: accepted
+    check_chunks: [art-50-2, art-50-4, art-5-1-ba, art-5-1-bb, art-5-1a, art-5-1b]
+    source: >-
+      Art. 50(2) and (4), Art. 5(1)(ba) and (bb), Art. 5(1a) and (1b);
+      Art. 50 guidelines, points 58-60, 65, 68
+    review_status: changed
 
   # Art. 50(3) also covers biometric categorisation, which needs no emotions. The fact is wider:
   # it also matches biometric verification, such as face unlock.

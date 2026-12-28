@@ -113,3 +113,11 @@ def test_workplace_emotion_ban_does_not_require_biometrics() -> None:
 
     assert rows
     assert all("uses_biometrics" not in row.when for row in rows)
+
+
+def test_the_limits_of_the_content_prohibitions_are_read_with_them() -> None:
+    # Art. 5(1a) says when (ba) and (bb) apply; Art. 5(1b) narrows (ba).
+    rows = [row for row in CRITERIA if {"art-5-1-ba", "art-5-1-bb"} & set(row.check_chunks)]
+
+    assert rows
+    assert all({"art-5-1a", "art-5-1b"} <= set(row.check_chunks) for row in rows)
