@@ -38,22 +38,30 @@ def as_fact(raw: RawFact) -> dict[str, object]:
     return {"value": value, "confidence": confidence, "evidence": ""}
 
 
-def make_criterion(criterion_id: str, *chunks: str, **when: str) -> Criterion:
-    """Build one criterion from its conditions."""
+def make_criterion(criterion_id: str, main: str, *chunks: str, **when: str) -> Criterion:
+    """Build one criterion from its main condition, its chunks and all its conditions."""
     return Criterion(
-        id=criterion_id, when=when, check_chunks=list(chunks), source="test", review_status="draft"
+        id=criterion_id,
+        when=when,
+        main=main,
+        check_chunks=list(chunks),
+        source="test",
+        review_status="draft",
     )
 
 
-CHATBOT = make_criterion("chatbot", "art-50-1", interacts_with_people="true")
+CHATBOT = make_criterion(
+    "chatbot", "interacts_with_people", "art-50-1", interacts_with_people="true"
+)
 EMOTIONS_AT_WORK = make_criterion(
     "emotions-at-work",
+    "infers_emotions",
     "art-5-1-f",
     "rec-18",
     infers_emotions="true",
     in_workplace_or_education="true",
 )
-EMPLOYMENT = make_criterion("employment", "anx-III-4-a", domains="employment")
+EMPLOYMENT = make_criterion("employment", "domains", "anx-III-4-a", domains="employment")
 
 
 def status_of(facts: ExtractedFacts, criterion: Criterion) -> str | None:
@@ -71,7 +79,7 @@ def status_of(facts: ExtractedFacts, criterion: Criterion) -> str | None:
         (UNKNOWN, None),
         (UNKNOWN_0, None),
         (FALSE, None),
-        (FALSE_0, None),  # unknown, not "not met"; the difference shows with two conditions
+        (FALSE_0, None),  # unknown, not "not met"; see the next test
     ],
 )
 def test_one_condition(answer: RawFact, expected: str | None) -> None:
@@ -83,13 +91,15 @@ def test_one_condition(answer: RawFact, expected: str | None) -> None:
     [
         (TRUE, TRUE, "triggered"),
         (TRUE, UNKNOWN, "possible"),
-        (UNKNOWN, TRUE, "possible"),
         (TRUE, UNKNOWN_0, "possible"),
         (TRUE, TRUE_0, "possible"),
         (TRUE_0, TRUE_0, "possible"),
         (TRUE_0, UNKNOWN, "possible"),
+        (TRUE_0, TRUE, "possible"),
         (TRUE, FALSE_0, "possible"),  # "false" without evidence rules nothing out
-        (FALSE_0, TRUE, "possible"),
+        (UNKNOWN, TRUE, None),  # the main condition is unknown, e.g. CV ranking
+        (UNKNOWN, TRUE_0, None),
+        (FALSE_0, TRUE, None),  # "false" without evidence is unknown as well
         (TRUE, FALSE, None),
         (FALSE, TRUE, None),
         (TRUE_0, FALSE, None),
@@ -99,10 +109,21 @@ def test_one_condition(answer: RawFact, expected: str | None) -> None:
         (UNKNOWN, FALSE_0, None),
     ],
 )
-def test_two_conditions(emotions: RawFact, workplace: RawFact, expected: str | None) -> None:
+def test_two_conditions_with_emotions_as_main(
+    emotions: RawFact, workplace: RawFact, expected: str | None
+) -> None:
     facts = make_facts(infers_emotions=emotions, in_workplace_or_education=workplace)
 
     assert status_of(facts, EMOTIONS_AT_WORK) == expected
+
+
+@pytest.mark.parametrize(
+    ("main", "expected"), [("infers_emotions", "possible"), ("in_workplace_or_education", None)]
+)
+def test_the_main_field_decides_and_not_the_order(main: str, expected: str | None) -> None:
+    criterion = EMOTIONS_AT_WORK.model_copy(update={"main": main})
+
+    assert status_of(make_facts(infers_emotions=TRUE), criterion) == expected
 
 
 def test_unclear_002_with_an_unproven_workplace_is_possible() -> None:
@@ -157,14 +178,20 @@ def test_domains_together_with_a_met_condition(
     domains: list[RawFact], expected: str | None
 ) -> None:
     criterion = make_criterion(
-        "biometrics-at-work", "anx-III-4-b", uses_biometrics="true", domains="employment"
+        "biometrics-at-work",
+        "uses_biometrics",
+        "anx-III-4-b",
+        uses_biometrics="true",
+        domains="employment",
     )
 
     assert status_of(make_facts(domains=domains, uses_biometrics=TRUE), criterion) == expected
 
 
 def test_a_criterion_can_ask_for_false() -> None:
-    criterion = make_criterion("no-chatbot", "art-95-1", interacts_with_people="false")
+    criterion = make_criterion(
+        "no-chatbot", "interacts_with_people", "art-95-1", interacts_with_people="false"
+    )
 
     assert status_of(make_facts(interacts_with_people=FALSE), criterion) == "triggered"
     assert status_of(make_facts(interacts_with_people=FALSE_0), criterion) == "possible"

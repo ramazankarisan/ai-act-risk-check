@@ -3,6 +3,7 @@
 # when:         field of ExtractedFacts -> value. All conditions must match.
 #               "domains: employment" means that the list of domains contains employment.
 #               Write "true" and "false" in quotes: the facts store them as text.
+# main:         the condition that carries the row. If it is unknown, the row does not match.
 # check_chunks: corpus chunk ids to read if the row matches. A match is a reason to check a
 #               provision, not a classification.
 # source:       why the row exists.
@@ -19,6 +20,7 @@ criteria:
     when:
       infers_emotions: "true"
       in_workplace_or_education: "true"
+    main: infers_emotions
     check_chunks: [art-5-1-f, art-3-pt-39, rec-18, rec-44]
     source: Art. 5(1)(f), Art. 3(39), recitals 18 and 44
     review_status: draft
@@ -27,8 +29,36 @@ criteria:
     when:
       infers_emotions: "true"
       uses_biometrics: "true"
+    main: infers_emotions
     check_chunks: [anx-III-1-c, art-50-3, art-3-pt-39]
     source: Annex III point 1(c), Art. 50(3), Art. 3(39)
+    review_status: draft
+
+  # --- other prohibited practices ---------------------------------------------------------
+  # The facts are wider than the prohibitions, so a match says "check", not "prohibited".
+
+  - id: social-scoring
+    when:
+      scores_social_behaviour: "true"
+    main: scores_social_behaviour
+    check_chunks: [art-5-1-c]
+    source: Art. 5(1)(c)
+    review_status: draft
+
+  - id: manipulation
+    when:
+      influences_decisions: "true"
+    main: influences_decisions
+    check_chunks: [art-5-1-a]
+    source: Art. 5(1)(a)
+    review_status: draft
+
+  - id: vulnerable-groups
+    when:
+      targets_vulnerable_groups: "true"
+    main: targets_vulnerable_groups
+    check_chunks: [art-5-1-b]
+    source: Art. 5(1)(b)
     review_status: draft
 
   # --- transparency -----------------------------------------------------------------------
@@ -36,6 +66,7 @@ criteria:
   - id: interacts-with-people
     when:
       interacts_with_people: "true"
+    main: interacts_with_people
     check_chunks: [art-50-1]
     source: Art. 50(1); Art. 50 guidelines, point 30
     review_status: draft
@@ -43,51 +74,58 @@ criteria:
   - id: generates-content
     when:
       generates_content: "true"
+    main: generates_content
     check_chunks: [art-50-2, art-50-4, art-5-1-ba, art-5-1-bb]
     source: Art. 50(2) and (4), Art. 5(1)(ba) and (bb); Art. 50 guidelines, points 58-60, 65, 68
     review_status: draft
 
   # --- Annex III areas --------------------------------------------------------------------
-  # Art. 6(3) is in every row: it lists when an Annex III system is not high-risk.
+  # Art. 6(2) makes these systems high-risk; Art. 6(3) lists the exceptions.
 
   - id: area-biometrics
     when:
       domains: biometrics
-    check_chunks: [anx-III-1-a, anx-III-1-b, art-5-1-e, art-5-1-g, art-5-1-h, art-6-3]
-    source: Annex III points 1(a) and (b), Art. 5(1)(e), (g) and (h), Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-1-a, anx-III-1-b, art-5-1-e, art-5-1-g, art-5-1-h, art-6-2, art-6-3]
+    source: Annex III points 1(a) and (b), Art. 5(1)(e), (g) and (h), Art. 6(2) and (3)
     review_status: draft
 
   - id: area-critical-infrastructure
     when:
       domains: critical_infrastructure
-    check_chunks: [anx-III-2, art-6-3]
-    source: Annex III point 2, Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-2, art-6-2, art-6-3]
+    source: Annex III point 2, Art. 6(2) and (3)
     review_status: draft
 
   - id: area-education
     when:
       domains: education
-    check_chunks: [anx-III-3-a, anx-III-3-b, anx-III-3-c, anx-III-3-d, art-6-3]
-    source: Annex III point 3, Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-3-a, anx-III-3-b, anx-III-3-c, anx-III-3-d, art-6-2, art-6-3]
+    source: Annex III point 3, Art. 6(2) and (3)
     review_status: draft
 
   - id: area-employment
     when:
       domains: employment
-    check_chunks: [anx-III-4-a, anx-III-4-b, art-6-3]
-    source: Annex III point 4, Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-4-a, anx-III-4-b, art-6-2, art-6-3]
+    source: Annex III point 4, Art. 6(2) and (3)
     review_status: draft
 
   - id: area-essential-services
     when:
       domains: essential_services
-    check_chunks: [anx-III-5-a, anx-III-5-b, anx-III-5-c, anx-III-5-d, art-6-3]
-    source: Annex III point 5, Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-5-a, anx-III-5-b, anx-III-5-c, anx-III-5-d, art-6-2, art-6-3]
+    source: Annex III point 5, Art. 6(2) and (3)
     review_status: draft
 
   - id: area-law-enforcement
     when:
       domains: law_enforcement
+    main: domains
     check_chunks:
       - anx-III-6-a
       - anx-III-6-b
@@ -96,20 +134,23 @@ criteria:
       - anx-III-6-e
       - art-5-1-d
       - art-5-1-h
+      - art-6-2
       - art-6-3
-    source: Annex III point 6, Art. 5(1)(d) and (h), Art. 6(3)
+    source: Annex III point 6, Art. 5(1)(d) and (h), Art. 6(2) and (3)
     review_status: draft
 
   - id: area-migration
     when:
       domains: migration
-    check_chunks: [anx-III-7-a, anx-III-7-b, anx-III-7-c, anx-III-7-d, art-6-3]
-    source: Annex III point 7, Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-7-a, anx-III-7-b, anx-III-7-c, anx-III-7-d, art-6-2, art-6-3]
+    source: Annex III point 7, Art. 6(2) and (3)
     review_status: draft
 
   - id: area-justice-and-democracy
     when:
       domains: justice_and_democracy
-    check_chunks: [anx-III-8-a, anx-III-8-b, art-6-3]
-    source: Annex III point 8, Art. 6(3)
+    main: domains
+    check_chunks: [anx-III-8-a, anx-III-8-b, art-6-2, art-6-3]
+    source: Annex III point 8, Art. 6(2) and (3)
     review_status: draft

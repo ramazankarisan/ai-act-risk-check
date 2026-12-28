@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from ai_act_check.corpus import load_corpus
 from ai_act_check.facts import Answer, Domain, ExtractedFacts
@@ -18,6 +19,9 @@ ANSWER_FIELDS = {
     "uses_biometrics",
     "infers_emotions",
     "in_workplace_or_education",
+    "scores_social_behaviour",
+    "influences_decisions",
+    "targets_vulnerable_groups",
     "interacts_with_people",
     "generates_content",
 }
@@ -59,12 +63,34 @@ def test_every_annex_iii_area_has_a_row() -> None:
     assert {row.when["domains"] for row in CRITERIA if "domains" in row.when} == areas
 
 
-def test_every_annex_iii_chunk_is_in_a_row(corpus_ids: set[str]) -> None:
-    annex_iii = {chunk_id for chunk_id in corpus_ids if chunk_id.startswith("anx-III-")}
+def test_every_area_row_names_the_high_risk_rule_and_its_exceptions() -> None:
+    for row in CRITERIA:
+        if "domains" in row.when:
+            assert {"art-6-2", "art-6-3"} <= set(row.check_chunks), row.id
+
+
+def test_every_prohibition_and_annex_iii_point_is_in_a_row(corpus_ids: set[str]) -> None:
+    # Points of Art. 5(1) end in letters: art-5-1-a, art-5-1-ba. "rest" is the closing text.
+    prohibitions = {i for i in corpus_ids if i.startswith("art-5-1-")} - {"art-5-1-rest"}
+    annex_iii = {i for i in corpus_ids if i.startswith("anx-III-")}
     listed = {chunk_id for row in CRITERIA for chunk_id in row.check_chunks}
 
-    assert annex_iii  # guard: the prefix still exists
-    assert annex_iii <= listed
+    assert (len(prohibitions), len(annex_iii)) == (10, 25)  # guard: nothing lost in parsing
+    assert prohibitions - listed == set()
+    assert annex_iii - listed == set()
+
+
+def test_emotion_rows_are_carried_by_the_emotion_fact() -> None:
+    rows = [row for row in CRITERIA if "infers_emotions" in row.when]
+
+    assert {row.main for row in rows} == {"infers_emotions"}
+
+
+def test_main_must_be_one_of_the_conditions() -> None:
+    raw = CRITERIA[0].model_dump() | {"main": "generates_content"}
+
+    with pytest.raises(ValidationError, match="is not in 'when'"):
+        Criterion.model_validate(raw)
 
 
 def test_emotion_rows_name_the_legal_definition() -> None:
