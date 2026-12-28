@@ -9,10 +9,6 @@ import pytest
 from ai_act_check.facts import ExtractedFacts
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
 
-# While match_criteria is a stub, its NotImplementedError counts as an expected failure. A
-# wrong result still fails. Remove this mark when match_criteria is implemented.
-pytestmark = pytest.mark.xfail(raises=NotImplementedError, strict=False, reason="stub")
-
 type RawFact = tuple[str, float]  # value and confidence
 
 TRUE: RawFact = ("true", 0.9)

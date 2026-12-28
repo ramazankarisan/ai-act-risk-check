@@ -8,7 +8,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ai_act_check.facts import ExtractedFacts
+from ai_act_check.facts import UNKNOWN, ExtractedFacts
 
 
 class Criterion(BaseModel):
@@ -46,6 +46,53 @@ class CriterionMatch(BaseModel):
     check_chunks: list[str]
 
 
+class ConditionState(StrEnum):
+    """What the facts say about one condition of a criterion."""
+
+    MET = "met"
+    UNPROVEN = "unproven"
+    UNKNOWN = "unknown"
+    NOT_MET = "not_met"
+
+
+def check_value(value: str, confidence: float, wanted: str) -> ConditionState:
+    """Compare one extracted value with the value that a condition asks for."""
+    if value == UNKNOWN:
+        return ConditionState.UNKNOWN
+
+    has_proof = confidence > 0
+
+    if value == wanted:
+        return ConditionState.MET if has_proof else ConditionState.UNPROVEN
+    return ConditionState.NOT_MET if has_proof else ConditionState.UNKNOWN
+
+
+def check_condition(facts: ExtractedFacts, name: str, wanted: str) -> ConditionState:
+    """Check one condition, for a single fact or for the list of domains."""
+    fact = getattr(facts, name)
+    entries = fact if isinstance(fact, list) else [fact]
+    states = [check_value(entry.value, entry.confidence, wanted) for entry in entries]
+
+    # A list can give several states. The wanted value counts first, wherever it is in the list.
+    for state in (ConditionState.MET, ConditionState.UNPROVEN, ConditionState.NOT_MET):
+        if state in states:
+            return state
+    return ConditionState.UNKNOWN
+
+
+def match_status(facts: ExtractedFacts, criterion: Criterion) -> MatchStatus | None:
+    """Decide one criterion: triggered, possible, or None if it does not match."""
+    states = {name: check_condition(facts, name, wanted) for name, wanted in criterion.when.items()}
+
+    if ConditionState.NOT_MET in states.values():
+        return None
+    if states[criterion.main] == ConditionState.UNKNOWN:
+        return None
+    if all(state == ConditionState.MET for state in states.values()):
+        return MatchStatus.TRIGGERED
+    return MatchStatus.POSSIBLE
+
+
 def match_criteria(facts: ExtractedFacts, criteria: list[Criterion]) -> list[CriterionMatch]:
     """Compare every criterion with the facts and return the matches in the order of `criteria`.
 
@@ -66,4 +113,15 @@ def match_criteria(facts: ExtractedFacts, criteria: list[Criterion]) -> list[Cri
 
     A "possible" match returns the same `check_chunks` as a "triggered" one.
     """
-    raise NotImplementedError  # TODO(ramazan)
+    matches = []
+    for criterion in criteria:
+        status = match_status(facts, criterion)
+        if status is not None:
+            matches.append(
+                CriterionMatch(
+                    criterion_id=criterion.id,
+                    status=status,
+                    check_chunks=criterion.check_chunks,
+                )
+            )
+    return matches
