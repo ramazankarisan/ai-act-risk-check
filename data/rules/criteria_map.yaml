@@ -23,16 +23,16 @@ criteria:
     main: infers_emotions
     check_chunks: [art-5-1-f, art-3-pt-39, rec-18, rec-44]
     source: Art. 5(1)(f), Art. 3(39), recitals 18 and 44
-    review_status: draft
+    review_status: accepted
 
   - id: emotion-recognition
     when:
       infers_emotions: "true"
       uses_biometrics: "true"
     main: infers_emotions
-    check_chunks: [anx-III-1-c, art-50-3, art-3-pt-39]
-    source: Annex III point 1(c), Art. 50(3), Art. 3(39)
-    review_status: draft
+    check_chunks: [anx-III-1-c, art-50-3, art-3-pt-39, art-6-2, art-6-3]
+    source: Annex III point 1(c), Art. 50(3), Art. 3(39), Art. 6(2) and (3)
+    review_status: changed
 
   # --- other prohibited practices ---------------------------------------------------------
   # The facts are wider than the prohibitions, so a match says "check", not "prohibited".
@@ -43,7 +43,7 @@ criteria:
     main: scores_social_behaviour
     check_chunks: [art-5-1-c]
     source: Art. 5(1)(c)
-    review_status: draft
+    review_status: accepted
 
   - id: manipulation
     when:
@@ -51,7 +51,7 @@ criteria:
     main: influences_decisions
     check_chunks: [art-5-1-a]
     source: Art. 5(1)(a)
-    review_status: draft
+    review_status: accepted
 
   - id: vulnerable-groups
     when:
@@ -59,7 +59,7 @@ criteria:
     main: targets_vulnerable_groups
     check_chunks: [art-5-1-b]
     source: Art. 5(1)(b)
-    review_status: draft
+    review_status: accepted
 
   # --- transparency -----------------------------------------------------------------------
 
@@ -69,7 +69,7 @@ criteria:
     main: interacts_with_people
     check_chunks: [art-50-1]
     source: Art. 50(1); Art. 50 guidelines, point 30
-    review_status: draft
+    review_status: accepted
 
   - id: generates-content
     when:
@@ -77,7 +77,17 @@ criteria:
     main: generates_content
     check_chunks: [art-50-2, art-50-4, art-5-1-ba, art-5-1-bb]
     source: Art. 50(2) and (4), Art. 5(1)(ba) and (bb); Art. 50 guidelines, points 58-60, 65, 68
-    review_status: draft
+    review_status: accepted
+
+  # Art. 50(3) also covers biometric categorisation, which needs no emotions. The fact is wider:
+  # it also matches biometric verification, such as face unlock.
+  - id: biometric-categorisation
+    when:
+      uses_biometrics: "true"
+    main: uses_biometrics
+    check_chunks: [art-50-3]
+    source: Art. 50(3)
+    review_status: accepted
 
   # --- Annex III areas --------------------------------------------------------------------
   # Art. 6(2) makes these systems high-risk; Art. 6(3) lists the exceptions.
@@ -88,7 +98,7 @@ criteria:
     main: domains
     check_chunks: [anx-III-1-a, anx-III-1-b, art-5-1-e, art-5-1-g, art-5-1-h, art-6-2, art-6-3]
     source: Annex III points 1(a) and (b), Art. 5(1)(e), (g) and (h), Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-critical-infrastructure
     when:
@@ -96,7 +106,7 @@ criteria:
     main: domains
     check_chunks: [anx-III-2, art-6-2, art-6-3]
     source: Annex III point 2, Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-education
     when:
@@ -104,7 +114,7 @@ criteria:
     main: domains
     check_chunks: [anx-III-3-a, anx-III-3-b, anx-III-3-c, anx-III-3-d, art-6-2, art-6-3]
     source: Annex III point 3, Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-employment
     when:
@@ -112,7 +122,7 @@ criteria:
     main: domains
     check_chunks: [anx-III-4-a, anx-III-4-b, art-6-2, art-6-3]
     source: Annex III point 4, Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-essential-services
     when:
@@ -120,7 +130,7 @@ criteria:
     main: domains
     check_chunks: [anx-III-5-a, anx-III-5-b, anx-III-5-c, anx-III-5-d, art-6-2, art-6-3]
     source: Annex III point 5, Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-law-enforcement
     when:
@@ -137,7 +147,7 @@ criteria:
       - art-6-2
       - art-6-3
     source: Annex III point 6, Art. 5(1)(d) and (h), Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-migration
     when:
@@ -145,7 +155,7 @@ criteria:
     main: domains
     check_chunks: [anx-III-7-a, anx-III-7-b, anx-III-7-c, anx-III-7-d, art-6-2, art-6-3]
     source: Annex III point 7, Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
 
   - id: area-justice-and-democracy
     when:
@@ -153,4 +163,4 @@ criteria:
     main: domains
     check_chunks: [anx-III-8-a, anx-III-8-b, art-6-2, art-6-3]
     source: Annex III point 8, Art. 6(2) and (3)
-    review_status: draft
+    review_status: accepted
