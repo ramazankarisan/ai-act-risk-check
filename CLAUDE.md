@@ -54,6 +54,8 @@ against mistakes; they are not a security sandbox.
 
 Delegation rules:
 - Before opening a PR, run `convention-reviewer` on the branch and resolve BLOCKER and MAJOR findings.
+- For every PR, also start a separate review subagent on Opus 5.6 (`general-purpose`, model `opus`)
+  and report its findings before asking to merge.
 - Before committing, run `test-runner` (or the equivalent commands) and report failures.
 - Use `test-writer` for new tests. Use `locator` for multi-file lookups.
 
