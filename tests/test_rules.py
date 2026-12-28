@@ -150,6 +150,7 @@ def test_there_is_no_other_confidence_threshold() -> None:
         ([("biometrics", 0.0), ("employment", 0.9)], "triggered"),
         ([("employment", 0.0)], "possible"),
         ([("biometrics", 0.9), ("employment", 0.0)], "possible"),
+        ([("employment", 0.0), ("employment", 0.9)], "triggered"),  # one proven entry is enough
         ([("biometrics", 0.9)], None),
         ([("other", 0.9)], None),
         ([UNKNOWN], None),
@@ -168,6 +169,7 @@ def test_domains_match_if_the_list_contains_the_value(
         ([UNKNOWN], "possible"),
         ([("education", 0.0)], "possible"),  # a different area without evidence is unknown
         ([("education", 0.9)], None),  # a different area with evidence is not met
+        ([("other", 0.9)], None),  # "none of the areas" with evidence is not met either
     ],
 )
 def test_domains_together_with_a_met_condition(

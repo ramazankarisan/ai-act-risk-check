@@ -1,6 +1,7 @@
 # Which provisions to check for which extracted facts.
 #
-# when:         field of ExtractedFacts -> value. All conditions must match.
+# when:         field of ExtractedFacts -> value. A row matches if no condition is ruled out and
+#               `main` is not unknown; `match_criteria` in rules.py has the exact rules.
 #               "domains: employment" means that the list of domains contains employment.
 #               Write "true" and "false" in quotes: the facts store them as text.
 # main:         the condition that carries the row. If it is unknown, the row does not match.
@@ -35,7 +36,9 @@ criteria:
     review_status: changed
 
   # --- other prohibited practices ---------------------------------------------------------
-  # The facts are wider than the prohibitions, so a match says "check", not "prohibited".
+  # A match says "check", not "prohibited": most of these facts also cover harmless systems.
+  # Known gap: Art. 5(1)(a) and (b) also cover the effect of a system, but the facts
+  # influences_decisions and targets_vulnerable_groups only ask what it aims at.
 
   - id: social-scoring
     when:
