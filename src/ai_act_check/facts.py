@@ -69,6 +69,9 @@ class ExtractedFacts(BaseModel):
     uses_biometrics: Fact[Answer]
     infers_emotions: Fact[Answer]
     in_workplace_or_education: Fact[Answer]
+    scores_social_behaviour: Fact[Answer]
+    influences_decisions: Fact[Answer]
+    targets_vulnerable_groups: Fact[Answer]
     interacts_with_people: Fact[Answer]
     generates_content: Fact[Answer] = Field(description=GENERATES_CONTENT_DEFINITION)
 
