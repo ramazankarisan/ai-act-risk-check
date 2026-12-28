@@ -85,15 +85,24 @@ criteria:
       Art. 50 guidelines, points 58-60, 65, 68
     review_status: changed
 
-  # Art. 50(3) also covers biometric categorisation, which needs no emotions. The fact is wider:
-  # it also matches biometric verification, such as face unlock.
-  - id: biometric-categorisation
+  # Overlaps with area-biometrics on purpose: these provisions are read even if the extractor
+  # does not name the area. The fact is wider: it also matches biometric verification, such as
+  # face unlock. Art. 5(1)(h) is only about law enforcement, so the area rows cover it.
+  - id: uses-biometrics
     when:
       uses_biometrics: "true"
     main: uses_biometrics
-    check_chunks: [art-50-3]
-    source: Art. 50(3)
-    review_status: accepted
+    check_chunks:
+      - art-5-1-e
+      - art-5-1-g
+      - anx-III-1-a
+      - anx-III-1-b
+      - art-50-3
+      - art-3-pt-40
+      - art-6-2
+      - art-6-3
+    source: Art. 5(1)(e) and (g), Annex III points 1(a) and (b), Art. 50(3), Art. 3(40), Art. 6(2) and (3)
+    review_status: changed
 
   # --- Annex III areas --------------------------------------------------------------------
   # Art. 6(2) makes these systems high-risk; Art. 6(3) lists the exceptions.

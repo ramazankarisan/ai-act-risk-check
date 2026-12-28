@@ -26,6 +26,54 @@ ANSWER_FIELDS = {
     "generates_content",
 }
 
+# Per row: its conditions and the provisions it exists for. Catches a swapped or lost link,
+# which the coverage tests below cannot see.
+AT_WORK = {"infers_emotions": "true", "in_workplace_or_education": "true"}
+WITH_BIOMETRICS = {"infers_emotions": "true", "uses_biometrics": "true"}
+EXPECTED_ROWS: dict[str, tuple[dict[str, str], set[str]]] = {
+    "emotions-at-work-or-education": (AT_WORK, {"art-5-1-f"}),
+    "emotion-recognition": (WITH_BIOMETRICS, {"anx-III-1-c", "art-50-3"}),
+    "social-scoring": ({"scores_social_behaviour": "true"}, {"art-5-1-c"}),
+    "manipulation": ({"influences_decisions": "true"}, {"art-5-1-a"}),
+    "vulnerable-groups": ({"targets_vulnerable_groups": "true"}, {"art-5-1-b"}),
+    "interacts-with-people": ({"interacts_with_people": "true"}, {"art-50-1"}),
+    "generates-content": (
+        {"generates_content": "true"},
+        {"art-50-2", "art-50-4", "art-5-1-ba", "art-5-1-bb"},
+    ),
+    "uses-biometrics": (
+        {"uses_biometrics": "true"},
+        {"art-5-1-e", "art-5-1-g", "anx-III-1-a", "anx-III-1-b", "art-50-3"},
+    ),
+    "area-biometrics": (
+        {"domains": "biometrics"},
+        {"anx-III-1-a", "anx-III-1-b", "art-5-1-e", "art-5-1-g", "art-5-1-h"},
+    ),
+    "area-critical-infrastructure": ({"domains": "critical_infrastructure"}, {"anx-III-2"}),
+    "area-education": (
+        {"domains": "education"},
+        {"anx-III-3-a", "anx-III-3-b", "anx-III-3-c", "anx-III-3-d"},
+    ),
+    "area-employment": ({"domains": "employment"}, {"anx-III-4-a", "anx-III-4-b"}),
+    "area-essential-services": (
+        {"domains": "essential_services"},
+        {"anx-III-5-a", "anx-III-5-b", "anx-III-5-c", "anx-III-5-d"},
+    ),
+    "area-law-enforcement": (
+        {"domains": "law_enforcement"},
+        {"anx-III-6-a", "anx-III-6-b", "anx-III-6-c", "anx-III-6-d", "anx-III-6-e"}
+        | {"art-5-1-d", "art-5-1-h"},
+    ),
+    "area-migration": (
+        {"domains": "migration"},
+        {"anx-III-7-a", "anx-III-7-b", "anx-III-7-c", "anx-III-7-d"},
+    ),
+    "area-justice-and-democracy": (
+        {"domains": "justice_and_democracy"},
+        {"anx-III-8-a", "anx-III-8-b"},
+    ),
+}
+
 each_criterion = pytest.mark.parametrize("criterion", CRITERIA, ids=lambda row: row.id)
 
 
@@ -38,6 +86,18 @@ def test_ids_are_unique() -> None:
     ids = [row.id for row in CRITERIA]
 
     assert len(ids) == len(set(ids))
+
+
+def test_every_row_is_in_the_expected_table() -> None:
+    assert {row.id for row in CRITERIA} == set(EXPECTED_ROWS)
+
+
+@each_criterion
+def test_each_row_links_its_conditions_to_the_right_provisions(criterion: Criterion) -> None:
+    conditions, provisions = EXPECTED_ROWS[criterion.id]
+
+    assert criterion.when == conditions
+    assert provisions <= set(criterion.check_chunks)
 
 
 @each_criterion
