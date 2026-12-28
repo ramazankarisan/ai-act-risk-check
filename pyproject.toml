@@ -36,8 +36,9 @@ dev = [
 
 [tool.uv]
 # Fail fast with a clear message when a local uv is too old for the uv_build backend.
-# Keep in sync with the lower bound of uv_build in [build-system].
-required-version = ">=0.13.8"
+# Dependabot runs its own uv (0.13.7 in December 2026) and fails if this minimum is higher. It
+# may be lower than the uv_build range above: uv then downloads a matching uv_build.
+required-version = ">=0.13.7"
 
 [tool.ruff]
 line-length = 100
