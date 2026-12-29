@@ -18,12 +18,13 @@ GENERATES_CONTENT_DEFINITION = (
     "from fixed texts. Unknown if the description does not say how outputs are made."
 )
 
-# Word and other editors replace straight quotes and apostrophes with curly ones. The curly
-# characters are written as codes, because they are hard to tell apart in an editor.
-_STRAIGHT_QUOTES = str.maketrans(
+# Word and other editors replace straight quotes and apostrophes with curly ones, and can insert
+# special hyphens. They are written as codes, because they are hard to tell apart in an editor.
+_PLAIN_CHARACTERS = str.maketrans(
     {
         **dict.fromkeys("\u2018\u2019\u201a\u201b", "'"),  # single quotes and apostrophe
         **dict.fromkeys("\u201c\u201d\u201e\u201f", '"'),  # double quotes
+        **dict.fromkeys("\u2010\u2011", "-"),  # hyphen and non-breaking hyphen
     }
 )
 
@@ -92,13 +93,14 @@ class ExtractedFacts(BaseModel):
 def quote_in_text(quote: str, text: str) -> bool:
     """True if the quote appears word for word in the text.
 
-    Case, extra spaces and curly versus straight quotes are ignored.
+    Case, extra spaces, curly versus straight quotes and special hyphens are ignored.
 
     Only whole words and numbers match: "art" is not a quote from "smart", and "5 million" is
     not one from "1.5 million". Quotes that are too short to prove anything never match.
 
-    A quote that cuts off a joined negation ("can" from "can't", "biometric" from
-    "non-biometric") does not match either. A separate "not" next to the quote is not noticed.
+    A quote that cuts off "n't" or "non-" ("can" from "can't", "biometric" from
+    "non-biometric") does not match either. Other negations, such as a separate "not" next to
+    the quote, are not noticed.
     """
     quote, text = _normalise(quote), _normalise(text)
     if not _is_long_enough(quote):
@@ -170,5 +172,5 @@ def _without_confidence[T: str](fact: Fact[T]) -> Fact[T]:
 
 
 def _normalise(text: str) -> str:
-    """Return the text for comparison: lower case, single spaces, straight quotes."""
-    return " ".join(text.translate(_STRAIGHT_QUOTES).casefold().split())
+    """Return the text for comparison: lower case, single spaces, plain quotes and hyphens."""
+    return " ".join(text.translate(_PLAIN_CHARACTERS).casefold().split())

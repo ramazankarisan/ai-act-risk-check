@@ -400,6 +400,11 @@ def test_single_and_double_quotes_stay_different() -> None:
         ("users can", "Our users can\u2019t log in.", False),  # curly apostrophe
         ("biometric data", "It uses non-biometric data.", False),
         ("Biometric data", "Non-biometric data only.", False),
+        ("biometric data", "It uses non\u2011biometric data.", False),  # non-breaking hyphen
+        ("biometric data", "It uses non\u2010biometric data.", False),
+        ("non-biometric data", "It uses non\u2011biometric data.", True),
+        ("users can", "Can users log in? Our users can't.", False),  # before a full stop
+        ("users can", "Our users can't", False),  # at the end of the text
         ("users can't log in", "Our users can't log in.", True),
         ("non-biometric data", "It uses non-biometric data.", True),
         ("users can", "Users can't pay, but users can log in.", True),  # found further on
