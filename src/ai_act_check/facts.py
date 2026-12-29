@@ -32,6 +32,10 @@ _STRAIGHT_QUOTES = str.maketrans(
 _NOT_INSIDE_BEFORE = r"(?<!\w)(?<!\d[.,])(?<!(?<!\w)-)"  # "smart", "1.5", "-5" but not "2023-2024"
 _NOT_INSIDE_AFTER = r"(?!\w)(?![.,]\d)"  # "chatbot", "1.5"
 
+# A quote must not leave out a negation that is joined to its first or last word.
+_NOT_NEGATED_BEFORE = r"(?<!\bnon-)"  # "biometric data" is not a quote from "non-biometric data"
+_NOT_NEGATED_AFTER = r"(?!'t\b)"  # "users can" is not a quote from "users can't"
+
 
 class Domain(StrEnum):
     """The eight areas of Annex III, plus `other` (none of them) and `unknown` (not stated)."""
@@ -92,11 +96,16 @@ def quote_in_text(quote: str, text: str) -> bool:
 
     Only whole words and numbers match: "art" is not a quote from "smart", and "5 million" is
     not one from "1.5 million". Quotes that are too short to prove anything never match.
+
+    A quote that cuts off a joined negation ("can" from "can't", "biometric" from
+    "non-biometric") does not match either. A separate "not" next to the quote is not noticed.
     """
     quote, text = _normalise(quote), _normalise(text)
     if not _is_long_enough(quote):
         return False
-    return re.search(_NOT_INSIDE_BEFORE + re.escape(quote) + _NOT_INSIDE_AFTER, text) is not None
+    before = _NOT_INSIDE_BEFORE + _NOT_NEGATED_BEFORE
+    after = _NOT_INSIDE_AFTER + _NOT_NEGATED_AFTER
+    return re.search(before + re.escape(quote) + after, text) is not None
 
 
 def _is_long_enough(quote: str) -> bool:

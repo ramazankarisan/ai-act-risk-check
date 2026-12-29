@@ -393,6 +393,24 @@ def test_single_and_double_quotes_stay_different() -> None:
     assert not quote_in_text("flags 'urgent' cases", WORD_TEXT)
 
 
+@pytest.mark.parametrize(
+    ("quote", "text", "expected"),
+    [
+        ("users can", "Our users can't log in.", False),
+        ("users can", "Our users can\u2019t log in.", False),  # curly apostrophe
+        ("biometric data", "It uses non-biometric data.", False),
+        ("Biometric data", "Non-biometric data only.", False),
+        ("users can't log in", "Our users can't log in.", True),
+        ("non-biometric data", "It uses non-biometric data.", True),
+        ("users can", "Users can't pay, but users can log in.", True),  # found further on
+        ("reads the patient", "It reads the patient's file.", True),  # possessive, no negation
+        ("term contracts", "It checks long-term contracts.", True),  # other hyphens are fine
+    ],
+)
+def test_quote_must_not_cut_off_a_joined_negation(quote: str, text: str, expected: bool) -> None:
+    assert quote_in_text(quote, text) is expected
+
+
 def test_quote_from_the_prompt_is_not_evidence() -> None:
     # The user message starts with "Description:", but the use case does not say that.
     facts = extract(answer_with(users=fact("someone", "Description: Mailfold Clinics")))
