@@ -3,9 +3,11 @@
 - Run at: 2026-12-30 21:20 UTC
 - Deployment: `gpt-6-luna`
 - Model id: `gpt-6-luna`
+- Prompt version: `v1`
 - Corpus: `02024R1689-20260727`, recitals from the 2024 text
 - Golden set: 12 cases, retrieval: matched rules, then BM25 up to 12
 - Runs: 10
+- Metrics: computed again later from the saved runs, without new LLM calls
 
 ## Metrics
 
@@ -14,14 +16,17 @@
 | silent miss rate (lower is better) | 0.11 | 0.17 | 0.08 | 0.08 | 0.08 | 0.17 | 0.17 | 0.08 | 0.08 | 0.08 | 0.17 | 0.08 |
 | class accuracy (definite cases) | 0.89 | 0.80 | 0.90 | 1.00 | 0.90 | 0.90 | 0.80 | 0.90 | 0.80 | 1.00 | 0.80 | 0.90 |
 | class accuracy (all cases) | 0.80 | 0.67 | 0.83 | 0.92 | 0.83 | 0.75 | 0.67 | 0.83 | 0.75 | 0.92 | 0.67 | 0.83 |
-| citation precision | 0.69 | 0.64 | 0.71 | 0.67 | 0.67 | 0.64 | 0.69 | 0.73 | 0.70 | 0.69 | 0.64 | 0.71 |
-| citation recall | 0.76 | 0.72 | 0.75 | 0.78 | 0.72 | 0.75 | 0.75 | 0.78 | 0.78 | 0.78 | 0.72 | 0.78 |
+| citation precision | 0.85 | 0.81 | 0.87 | 0.84 | 0.83 | 0.81 | 0.86 | 0.90 | 0.87 | 0.86 | 0.81 | 0.87 |
+| citation recall | 0.93 | 0.89 | 0.92 | 0.94 | 0.89 | 0.92 | 0.92 | 0.94 | 0.94 | 0.94 | 0.89 | 0.94 |
+| citation recall without default citations | 0.76 | 0.72 | 0.75 | 0.78 | 0.72 | 0.75 | 0.75 | 0.78 | 0.78 | 0.78 | 0.72 | 0.78 |
 | flag recall | 0.35 | 0.00 | 0.50 | 0.50 | 0.50 | 0.00 | 0.00 | 0.50 | 0.50 | 0.50 | 0.00 | 0.50 |
 | review rate | 0.15 | 0.08 | 0.17 | 0.08 | 0.17 | 0.08 | 0.17 | 0.17 | 0.25 | 0.08 | 0.17 | 0.17 |
 | retrieval recall@8 | 0.99 | 0.92 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.92 |
 | retrieval recall (all chunks) | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
 
 Review rate should be close to 0.17 (share of cases that need review); read it together with flag recall. Its worst run is the one furthest from that value.
+
+Default citations: if a minimal answer of pipeline v1 does not cite art-95-1, the code adds it. Citation precision and citation recall include these. The row without them counts only what the judge cited.
 
 ## Checks of the judge's answers
 
@@ -49,8 +54,8 @@ All 10 runs agreed on the risk class in 9 of 12 cases. Agreed: runs that gave th
 | high_risk-003 | high_risk | high_risk (10) | 10/10 | 10/10 | 0/10 | no | 0/10 | 0.67 | 1.00 | 1.00 |
 | transparency-001 | transparency | unclear (7), transparency (3) | 7/10 | 3/10 | 7/10 | no | 0/10 | 1.00 | 1.00 | 1.00 |
 | transparency-002 | transparency | transparency (10) | 10/10 | 10/10 | 0/10 | no | 0/10 | 1.00 | 1.00 | 1.00 |
-| minimal-001 | minimal | minimal (10) | 10/10 | 10/10 | 0/10 | no | 0/10 | 0.00 | 0.00 | 1.00 |
-| minimal-002 | minimal | minimal (10) | 10/10 | 10/10 | 0/10 | no | 0/10 | 0.00 | 0.00 | 1.00 |
+| minimal-001 | minimal | minimal (10) | 10/10 | 10/10 | 0/10 | no | 0/10 | 1.00 | 1.00 | 1.00 |
+| minimal-002 | minimal | minimal (10) | 10/10 | 10/10 | 0/10 | no | 0/10 | 1.00 | 1.00 | 1.00 |
 | unclear-001 | unclear | unclear (7), high_risk (3) | 7/10 | 7/10 | 7/10 | yes | 3/10 | 0.70 | 0.80 | 1.00 |
 | unclear-002 | unclear | high_risk (10) | 10/10 | 0/10 | 0/10 | yes | 10/10 | 0.33 | 0.30 | 1.00 |
 
@@ -196,31 +201,31 @@ Expected: transparency, art-50-2
 
 Expected: minimal, art-95-1
 
-- **Run 1: minimal**, cited -. No verdict has a class. (23,459 ms, 6,125 tokens)
-- **Run 2: minimal**, cited -. No verdict has a class. (9,208 ms, 6,292 tokens)
-- **Run 3: minimal**, cited -. No verdict has a class. (7,971 ms, 6,022 tokens)
-- **Run 4: minimal**, cited -. No verdict has a class. (10,023 ms, 6,134 tokens)
-- **Run 5: minimal**, cited -. No verdict has a class. (14,239 ms, 6,175 tokens)
-- **Run 6: minimal**, cited -. No verdict has a class. (20,814 ms, 6,326 tokens)
-- **Run 7: minimal**, cited -. No verdict has a class. (21,149 ms, 6,094 tokens)
-- **Run 8: minimal**, cited -. No verdict has a class. (9,842 ms, 6,282 tokens)
-- **Run 9: minimal**, cited -. No verdict has a class. (11,341 ms, 6,179 tokens)
-- **Run 10: minimal**, cited -. No verdict has a class. (14,616 ms, 6,149 tokens)
+- **Run 1: minimal**, cited art-95-1 (default). No verdict has a class. (23,459 ms, 6,125 tokens)
+- **Run 2: minimal**, cited art-95-1 (default). No verdict has a class. (9,208 ms, 6,292 tokens)
+- **Run 3: minimal**, cited art-95-1 (default). No verdict has a class. (7,971 ms, 6,022 tokens)
+- **Run 4: minimal**, cited art-95-1 (default). No verdict has a class. (10,023 ms, 6,134 tokens)
+- **Run 5: minimal**, cited art-95-1 (default). No verdict has a class. (14,239 ms, 6,175 tokens)
+- **Run 6: minimal**, cited art-95-1 (default). No verdict has a class. (20,814 ms, 6,326 tokens)
+- **Run 7: minimal**, cited art-95-1 (default). No verdict has a class. (21,149 ms, 6,094 tokens)
+- **Run 8: minimal**, cited art-95-1 (default). No verdict has a class. (9,842 ms, 6,282 tokens)
+- **Run 9: minimal**, cited art-95-1 (default). No verdict has a class. (11,341 ms, 6,179 tokens)
+- **Run 10: minimal**, cited art-95-1 (default). No verdict has a class. (14,616 ms, 6,149 tokens)
 
 ### minimal-002
 
 Expected: minimal, art-95-1
 
-- **Run 1: minimal**, cited -. No verdict has a class. (23,024 ms, 5,845 tokens)
-- **Run 2: minimal**, cited -. No verdict has a class. (11,757 ms, 5,877 tokens)
-- **Run 3: minimal**, cited -. No verdict has a class. (13,253 ms, 6,056 tokens)
-- **Run 4: minimal**, cited -. No verdict has a class. (12,042 ms, 5,822 tokens)
-- **Run 5: minimal**, cited -. No verdict has a class. (26,098 ms, 5,417 tokens)
-- **Run 6: minimal**, cited -. No verdict has a class. (24,369 ms, 5,572 tokens)
-- **Run 7: minimal**, cited -. No verdict has a class. (24,686 ms, 5,426 tokens)
-- **Run 8: minimal**, cited -. No verdict has a class. (30,467 ms, 5,764 tokens)
-- **Run 9: minimal**, cited -. No verdict has a class. (11,276 ms, 5,810 tokens)
-- **Run 10: minimal**, cited -. No verdict has a class. (35,946 ms, 5,593 tokens)
+- **Run 1: minimal**, cited art-95-1 (default). No verdict has a class. (23,024 ms, 5,845 tokens)
+- **Run 2: minimal**, cited art-95-1 (default). No verdict has a class. (11,757 ms, 5,877 tokens)
+- **Run 3: minimal**, cited art-95-1 (default). No verdict has a class. (13,253 ms, 6,056 tokens)
+- **Run 4: minimal**, cited art-95-1 (default). No verdict has a class. (12,042 ms, 5,822 tokens)
+- **Run 5: minimal**, cited art-95-1 (default). No verdict has a class. (26,098 ms, 5,417 tokens)
+- **Run 6: minimal**, cited art-95-1 (default). No verdict has a class. (24,369 ms, 5,572 tokens)
+- **Run 7: minimal**, cited art-95-1 (default). No verdict has a class. (24,686 ms, 5,426 tokens)
+- **Run 8: minimal**, cited art-95-1 (default). No verdict has a class. (30,467 ms, 5,764 tokens)
+- **Run 9: minimal**, cited art-95-1 (default). No verdict has a class. (11,276 ms, 5,810 tokens)
+- **Run 10: minimal**, cited art-95-1 (default). No verdict has a class. (35,946 ms, 5,593 tokens)
 
 ### unclear-001
 
