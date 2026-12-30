@@ -1,0 +1,168 @@
+"""Tests for targeted retrieval, with a fake retriever (no BM25, no LLM)."""
+
+import pytest
+
+from ai_act_check.corpus import Chunk
+from ai_act_check.facts import ExtractedFacts
+from ai_act_check.rules import CriterionMatch, MatchStatus
+from ai_act_check.targeted_retrieval import MAX_CHUNKS, retrieve
+
+DESCRIPTION = "A bakery forecasts how many loaves it will sell."
+
+
+def make_chunk(chunk_id: str) -> Chunk:
+    """Build a small hand-made chunk."""
+    return Chunk(
+        chunk_id=chunk_id,
+        kind="article",
+        text=f"text of {chunk_id}",
+        source_url="https://example.test",
+        source_version="test",
+    )
+
+
+class FakeRetriever:
+    """Returns the hits of the first key that is part of the query; records every search."""
+
+    def __init__(self, hits: dict[str, list[str]]) -> None:
+        self.hits = hits
+        self.queries: list[str] = []
+
+    def search(self, query: str, top_k: int = 8) -> list[Chunk]:
+        self.queries.append(query)
+        for key, ids in self.hits.items():
+            if key in query:
+                return [make_chunk(chunk_id) for chunk_id in ids][:top_k]
+        return []
+
+
+def make_facts(**values: tuple[str, float]) -> ExtractedFacts:
+    """Build facts where everything is unknown except the given (value, confidence) pairs."""
+
+    def fact(name: str) -> dict[str, object]:
+        value, confidence = values.get(name, ("unknown", 1.0))
+        return {"value": value, "confidence": confidence, "evidence": ""}
+
+    raw: dict[str, object] = {name: fact(name) for name in ExtractedFacts.model_fields}
+    return ExtractedFacts.model_validate(raw | {"domains": [fact("domains")]})
+
+
+def match(status: MatchStatus, *chunk_ids: str) -> CriterionMatch:
+    return CriterionMatch(criterion_id="x", status=status, check_chunks=list(chunk_ids))
+
+
+def triggered(*chunk_ids: str) -> CriterionMatch:
+    return match(MatchStatus.TRIGGERED, *chunk_ids)
+
+
+def possible(*chunk_ids: str) -> CriterionMatch:
+    return match(MatchStatus.POSSIBLE, *chunk_ids)
+
+
+def run(
+    matches: list[CriterionMatch],
+    retriever: FakeRetriever,
+    facts: ExtractedFacts | None = None,
+) -> list[tuple[str, str]]:
+    """Retrieve and return (chunk id, origin) pairs."""
+    ids = {chunk_id for m in matches for chunk_id in m.check_chunks}
+    by_id = {chunk_id: make_chunk(chunk_id) for chunk_id in ids}
+    found = retrieve(DESCRIPTION, facts or make_facts(), matches, by_id, retriever)
+    return [(item.chunk.chunk_id, item.origin.value) for item in found]
+
+
+def numbered(prefix: str, count: int) -> list[str]:
+    return [f"{prefix}-{number}" for number in range(count)]
+
+
+def test_order_is_triggered_then_possible_then_search() -> None:
+    retriever = FakeRetriever({"text of": ["s1", "s2"]})
+
+    found = run([possible("p1"), triggered("t1"), possible("p2"), triggered("t2")], retriever)
+
+    assert found == [
+        ("t1", "rule"),
+        ("t2", "rule"),
+        ("p1", "rule"),
+        ("p2", "rule"),
+        ("s1", "search"),
+        ("s2", "search"),
+    ]
+
+
+def test_duplicates_are_removed_and_a_rule_chunk_stays_a_rule_chunk() -> None:
+    retriever = FakeRetriever({"text of a": ["b", "s1"], "text of b": ["s1", "a", "s2"]})
+
+    found = run([triggered("a", "c"), possible("b", "a")], retriever)
+
+    assert found == [
+        ("a", "rule"),
+        ("c", "rule"),
+        ("b", "rule"),
+        ("s1", "search"),
+        ("s2", "search"),
+    ]
+
+
+@pytest.mark.parametrize("rule_count", [MAX_CHUNKS, MAX_CHUNKS + 3])
+def test_rule_chunks_are_never_cut_and_leave_no_place_for_search(rule_count: int) -> None:
+    retriever = FakeRetriever({"text of": ["s1"]})
+
+    found = run([triggered(*numbered("r", rule_count))], retriever)
+
+    assert found == [(chunk_id, "rule") for chunk_id in numbered("r", rule_count)]
+    assert retriever.queries == []
+
+
+def test_search_fills_up_to_the_limit_even_if_its_best_hits_are_rule_chunks() -> None:
+    rules = numbered("r", MAX_CHUNKS - 1)
+    retriever = FakeRetriever({"text of": [*rules, "s1", "s2"]})
+
+    found = run([triggered(*rules)], retriever)
+
+    assert len(found) == MAX_CHUNKS
+    assert found[-1] == ("s1", "search")
+
+
+def test_every_matched_rule_gets_one_query_with_rule_text_and_key_facts() -> None:
+    retriever = FakeRetriever({})
+    facts = make_facts(
+        purpose=("ranks CVs", 0.9),
+        users=("recruiters", 0.0),  # no evidence
+        data_types=("CVs", 0.5),
+    )
+
+    run([possible("p1", "p2"), triggered("t1", "t2")], retriever, facts)
+
+    assert retriever.queries == ["text of t1 ranks CVs CVs", "text of p1 ranks CVs CVs"]
+
+
+def test_the_query_is_the_rule_text_if_no_key_fact_is_known() -> None:
+    retriever = FakeRetriever({})
+
+    run([triggered("t1")], retriever)
+
+    assert retriever.queries == ["text of t1"]
+
+
+def test_rules_take_turns_so_that_one_rule_cannot_fill_all_places() -> None:
+    retriever = FakeRetriever({"text of a": numbered("a-hit", 12), "text of b": ["b-hit"]})
+
+    found = run([triggered("a"), triggered("b")], retriever)
+
+    assert [chunk_id for chunk_id, _ in found[:5]] == ["a", "b", "a-hit-0", "b-hit", "a-hit-1"]
+    assert len(found) == MAX_CHUNKS
+
+
+def test_without_a_match_the_whole_description_is_searched() -> None:
+    retriever = FakeRetriever({DESCRIPTION: numbered("s", 20)})
+
+    found = run([], retriever, make_facts(purpose=("forecast", 0.9)))
+
+    assert retriever.queries == [DESCRIPTION]
+    assert found == [(chunk_id, "search") for chunk_id in numbered("s", MAX_CHUNKS)]
+
+
+def test_a_rule_with_an_unknown_chunk_id_is_an_error() -> None:
+    with pytest.raises(KeyError, match="missing"):
+        retrieve(DESCRIPTION, make_facts(), [triggered("missing")], {}, FakeRetriever({}))

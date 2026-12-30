@@ -21,6 +21,7 @@ uv run python scripts/download_ai_act.py        # fetch both AI Act HTML version
 uv run python -m ai_act_check.corpus            # build data/corpus/ai_act_chunks.jsonl
 uv run python -m scripts.corpus_diff            # compare 2024 text with law in force -> reports/corpus-diff.md
 uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c  # eval baseline (needs az login)
+uv run --env-file .env python -m evals.run_retrieval --provider foundry --runs 3 --tag v1  # recall of rules + search, no judge
 uv run --env-file .env python -m scripts.show_extraction high_risk-001  # print the extracted facts of one golden case
 uv run --env-file .env python -m scripts.check_extraction  # prompt checks on the real model (not in CI)
 ```
@@ -71,6 +72,7 @@ Delegation rules:
 | `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |
 | `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (not connected to the baseline yet) |
 | `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (not connected to the baseline yet) |
+| `src/ai_act_check/targeted_retrieval.py` | `retrieve`: chunks of the matched rules first, then BM25 hits, up to 12 (not connected to the baseline yet) |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
 | `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |
@@ -79,7 +81,7 @@ Delegation rules:
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |
 | `data/corpus/` | Generated chunk files (`ai_act_chunks.jsonl`); rebuild with `python -m ai_act_check.corpus` |
 | `data/rules/` | `criteria_map.yaml`: facts -> chunk ids to check |
-| `evals/` | Golden set, `extraction_checks.yaml` (prompt checks, not golden cases), eval metrics and `run_eval.py` (runs every case N times, writes `reports/eval-<tag>-<provider>.md`) |
+| `evals/` | Golden set, `extraction_checks.yaml` (prompt checks, not golden cases), eval metrics and `run_eval.py` (runs every case N times, writes `reports/eval-<tag>-<provider>.md`) and `run_retrieval.py` (retrieval recall without the judge, writes `reports/retrieval-<tag>-<provider>.md`) |
 | `reports/` | Eval run outputs and baselines |
 | `.github/workflows/` | CI (`ci.yml`) and dependency audit (`security.yml`) |
 | `.claude/` | Claude Code settings, deny rules and hooks |
