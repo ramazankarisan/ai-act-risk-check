@@ -5,7 +5,7 @@ import pytest
 from ai_act_check.corpus import Chunk
 from ai_act_check.facts import ExtractedFacts
 from ai_act_check.rules import CriterionMatch, MatchStatus
-from ai_act_check.targeted_retrieval import MAX_CHUNKS, retrieve
+from ai_act_check.targeted_retrieval import DEFAULT_CHUNK_ID, MAX_CHUNKS, retrieve
 
 DESCRIPTION = "A bakery forecasts how many loaves it will sell."
 
@@ -48,9 +48,9 @@ def make_facts(**values: tuple[str, float]) -> ExtractedFacts:
 
 
 def match(status: MatchStatus, *chunk_ids: str) -> CriterionMatch:
-    """Build a match whose search phrase names its first chunk, e.g. "phrase of a"."""
+    """Build a match named after its first chunk: id "rule-a", phrase "phrase of a"."""
     return CriterionMatch(
-        criterion_id="x",
+        criterion_id=f"rule-{chunk_ids[0]}",
         status=status,
         search_phrase=f"phrase of {chunk_ids[0]}",
         check_chunks=list(chunk_ids),
@@ -72,7 +72,7 @@ def run(
 ) -> list[tuple[str, str]]:
     """Retrieve and return (chunk id, origin) pairs."""
     ids = {chunk_id for m in matches for chunk_id in m.check_chunks}
-    by_id = {chunk_id: make_chunk(chunk_id) for chunk_id in ids}
+    by_id = {chunk_id: make_chunk(chunk_id) for chunk_id in ids | {DEFAULT_CHUNK_ID}}
     result = retrieve(DESCRIPTION, facts or make_facts(), matches, by_id, retriever)
     return [(item.chunk.chunk_id, item.origin.value) for item in result.chunks]
 
@@ -181,7 +181,40 @@ def test_without_a_match_the_whole_description_is_searched() -> None:
     found = run([], retriever, make_facts(purpose=("forecast", 0.9)))
 
     assert retriever.queries == [DESCRIPTION]
-    assert found == [(chunk_id, "search") for chunk_id in numbered("s", MAX_CHUNKS)]
+    hits = [(chunk_id, "search") for chunk_id in numbered("s", MAX_CHUNKS - 1)]
+    assert found == [("art-95-1", "default"), *hits]
+
+
+def test_the_default_chunk_follows_the_chunks_of_possible_rules() -> None:
+    retriever = FakeRetriever({"phrase of": ["art-95-1", "s1"]})
+
+    found = run([possible("p1")], retriever)
+
+    assert found == [("p1", "rule"), ("art-95-1", "default"), ("s1", "search")]
+
+
+def test_the_default_chunk_is_added_even_if_no_place_is_left() -> None:
+    rules = numbered("p", MAX_CHUNKS)
+
+    found = run([possible(*rules)], FakeRetriever({}))
+
+    assert found == [*[(chunk_id, "rule") for chunk_id in rules], ("art-95-1", "default")]
+
+
+def test_there_is_no_default_chunk_if_a_rule_is_triggered() -> None:
+    found = run([possible("p1"), triggered("t1")], FakeRetriever({}))
+
+    assert found == [("t1", "rule"), ("p1", "rule")]
+
+
+def test_rule_chunks_are_grouped_by_criterion_with_shared_chunks_in_every_group() -> None:
+    by_id = {chunk_id: make_chunk(chunk_id) for chunk_id in ["a", "b", "shared"]}
+    matches = [possible("b", "shared"), triggered("a", "shared")]
+
+    result = retrieve(DESCRIPTION, make_facts(), matches, by_id, FakeRetriever({}))
+
+    groups = [(name, [c.chunk_id for c in group]) for name, group in result.rule_groups.items()]
+    assert groups == [("rule-a", ["a", "shared"]), ("rule-b", ["b", "shared"])]
 
 
 def test_a_rule_with_an_unknown_chunk_id_is_an_error() -> None:

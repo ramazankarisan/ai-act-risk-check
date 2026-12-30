@@ -37,8 +37,8 @@ criteria:
     main: infers_emotions
     search_phrase: emotion recognition system, biometric data
     search_phrase_status: draft
-    check_chunks: [anx-III-1-c, art-50-3, art-3-pt-39, art-6-2, art-6-3]
-    source: Annex III point 1(c), Art. 50(3), Art. 3(39), Art. 6(2) and (3)
+    check_chunks: [anx-III-1-c, art-50-3, art-3-pt-39, art-6-2, art-6-3, rec-53]
+    source: Annex III point 1(c), Art. 50(3), Art. 3(39), Art. 6(2) and (3), recital 53
     review_status: changed
 
   # --- other prohibited practices ---------------------------------------------------------
@@ -119,11 +119,13 @@ criteria:
       - art-3-pt-40
       - art-6-2
       - art-6-3
-    source: Art. 5(1)(e) and (g), Annex III points 1(a) and (b), Art. 50(3), Art. 3(40), Art. 6(2) and (3)
+      - rec-53
+    source: Art. 5(1)(e) and (g), Annex III points 1(a) and (b), Art. 50(3), Art. 3(40), Art. 6(2) and (3), recital 53
     review_status: changed
 
   # --- Annex III areas --------------------------------------------------------------------
-  # Art. 6(2) makes these systems high-risk; Art. 6(3) lists the exceptions.
+  # Art. 6(2) makes these systems high-risk; Art. 6(3) lists the exceptions, which recital 53
+  # explains.
 
   - id: area-biometrics
     when:
@@ -131,9 +133,9 @@ criteria:
     main: domains
     search_phrase: remote biometric identification systems, biometric categorisation
     search_phrase_status: draft
-    check_chunks: [anx-III-1-a, anx-III-1-b, art-5-1-e, art-5-1-g, art-5-1-h, art-6-2, art-6-3]
-    source: Annex III points 1(a) and (b), Art. 5(1)(e), (g) and (h), Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-1-a, anx-III-1-b, art-5-1-e, art-5-1-g, art-5-1-h, art-6-2, art-6-3, rec-53]
+    source: Annex III points 1(a) and (b), Art. 5(1)(e), (g) and (h), Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-critical-infrastructure
     when:
@@ -141,9 +143,9 @@ criteria:
     main: domains
     search_phrase: safety components, critical digital infrastructure, road traffic, electricity
     search_phrase_status: draft
-    check_chunks: [anx-III-2, art-6-2, art-6-3]
-    source: Annex III point 2, Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-2, art-6-2, art-6-3, rec-53]
+    source: Annex III point 2, Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-education
     when:
@@ -151,9 +153,9 @@ criteria:
     main: domains
     search_phrase: admission, learning outcomes, educational and vocational training institutions
     search_phrase_status: draft
-    check_chunks: [anx-III-3-a, anx-III-3-b, anx-III-3-c, anx-III-3-d, art-6-2, art-6-3]
-    source: Annex III point 3, Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-3-a, anx-III-3-b, anx-III-3-c, anx-III-3-d, art-6-2, art-6-3, rec-53]
+    source: Annex III point 3, Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-employment
     when:
@@ -161,9 +163,9 @@ criteria:
     main: domains
     search_phrase: recruitment or selection, promotion or termination, work-related relationships
     search_phrase_status: draft
-    check_chunks: [anx-III-4-a, anx-III-4-b, art-6-2, art-6-3]
-    source: Annex III point 4, Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-4-a, anx-III-4-b, art-6-2, art-6-3, rec-53]
+    source: Annex III point 4, Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-essential-services
     when:
@@ -171,9 +173,9 @@ criteria:
     main: domains
     search_phrase: essential public assistance benefits, creditworthiness, insurance, emergency calls
     search_phrase_status: draft
-    check_chunks: [anx-III-5-a, anx-III-5-b, anx-III-5-c, anx-III-5-d, art-6-2, art-6-3]
-    source: Annex III point 5, Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-5-a, anx-III-5-b, anx-III-5-c, anx-III-5-d, art-6-2, art-6-3, rec-53]
+    source: Annex III point 5, Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-law-enforcement
     when:
@@ -191,8 +193,9 @@ criteria:
       - art-5-1-h
       - art-6-2
       - art-6-3
-    source: Annex III point 6, Art. 5(1)(d) and (h), Art. 6(2) and (3)
-    review_status: accepted
+      - rec-53
+    source: Annex III point 6, Art. 5(1)(d) and (h), Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-migration
     when:
@@ -200,9 +203,9 @@ criteria:
     main: domains
     search_phrase: migration, asylum and border control, visa, residence permits
     search_phrase_status: draft
-    check_chunks: [anx-III-7-a, anx-III-7-b, anx-III-7-c, anx-III-7-d, art-6-2, art-6-3]
-    source: Annex III point 7, Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-7-a, anx-III-7-b, anx-III-7-c, anx-III-7-d, art-6-2, art-6-3, rec-53]
+    source: Annex III point 7, Art. 6(2) and (3), recital 53
+    review_status: changed
 
   - id: area-justice-and-democracy
     when:
@@ -210,6 +213,6 @@ criteria:
     main: domains
     search_phrase: judicial authority, facts and the law, election, referendum
     search_phrase_status: draft
-    check_chunks: [anx-III-8-a, anx-III-8-b, art-6-2, art-6-3]
-    source: Annex III point 8, Art. 6(2) and (3)
-    review_status: accepted
+    check_chunks: [anx-III-8-a, anx-III-8-b, art-6-2, art-6-3, rec-53]
+    source: Annex III point 8, Art. 6(2) and (3), recital 53
+    review_status: changed

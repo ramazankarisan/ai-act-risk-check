@@ -47,20 +47,24 @@ def test_metrics_separate_the_first_8_all_chunks_and_search_hits() -> None:
     assert run_retrieval.compute_metrics(runs) == {
         "recall@8": 0.75,
         "recall over all chunks": 1.0,
-        "recall from search hits only": 0.5,  # both of case a, none of case b
-        "recall@12 from search hits only": 0.5,
+        "search alone, all raw hits": 0.5,  # both of case a, none of case b
+        "search alone, recall@8": 0.5,
+        "search alone, recall@12": 0.5,
         "average chunks per case": 6.0,
         "average different search hits per case": 2.0,
     }
 
 
-def test_search_recall_at_12_ignores_later_hits() -> None:
-    hits = ["dup", "dup", *[f"h{number}" for number in range(11)], "late"]
+def test_search_recall_counts_different_hits_and_cuts_at_8_and_12() -> None:
+    hits = ["h0", "h0", *[f"h{number}" for number in range(1, 13)]]  # 13 different hits
 
-    metrics = run_retrieval.compute_metrics([make_run("a", ["late"], [], [], hits)])
+    metrics = run_retrieval.compute_metrics(
+        [make_run("a", ["h7", "h8", "h11", "h12"], [], [], hits)]
+    )
 
-    assert metrics["recall from search hits only"] == 1.0
-    assert metrics["recall@12 from search hits only"] == 0.0
+    assert metrics["search alone, recall@8"] == 0.25
+    assert metrics["search alone, recall@12"] == 0.75
+    assert metrics["search alone, all raw hits"] == 1.0
 
 
 def test_report_shows_mean_baseline_and_missed_chunks() -> None:
@@ -73,8 +77,20 @@ def test_report_shows_mean_baseline_and_missed_chunks() -> None:
 
     assert "| recall over all chunks | 0.75 | 1.00 | 0.50 |" in report
     assert "| recall@8 | 0.32 |" in report
-    assert "| a | 0.75 | 0.75 | 0.25 | 1.50 | y (1) |" in report
+    assert "| a | 0.75 | 0.75 | 0.25 | 1.50 |" in report
+    assert "| a | y | 1/2 | 0/2 |" in report
     assert "Chunks: x (rule), y (search)" in report
+
+
+def test_report_lists_articles_after_the_first_8_or_says_that_none_is_missing() -> None:
+    rules = [f"r{number}" for number in range(9)]
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+
+    late = run_retrieval.build_report([[make_run("a", ["r8"], rules, [])]], {}, "dep", now, "t")
+    fine = run_retrieval.build_report([[make_run("a", ["r7"], rules, [])]], {}, "dep", now, "t")
+
+    assert "| a | r8 | 0/1 | 1/1 |" in late
+    assert "None: every expected article is in the first 8 chunks." in fine
 
 
 def test_report_needs_runs() -> None:
