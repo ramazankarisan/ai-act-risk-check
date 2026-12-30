@@ -3,9 +3,11 @@
 - Run at: 2026-12-30 20:48 UTC
 - Deployment: `gpt-6-luna`
 - Model id: `gpt-6-luna`
+- Prompt version: `v0c`
 - Corpus: `02024R1689-20260727`, recitals from the 2024 text
 - Golden set: 12 cases, retrieval: BM25 top 8
 - Runs: 10
+- Metrics: computed again later from the saved runs, without new LLM calls
 
 ## Metrics
 
@@ -16,12 +18,15 @@
 | class accuracy (all cases) | 0.67 | 0.58 | 0.67 | 0.75 | 0.58 | 0.67 | 0.67 | 0.67 | 0.67 | 0.67 | 0.67 | 0.67 |
 | citation precision | 0.27 | 0.27 | 0.28 | 0.28 | 0.27 | 0.27 | 0.28 | 0.27 | 0.27 | 0.27 | 0.27 | 0.27 |
 | citation recall | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 |
+| citation recall without default citations | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 |
 | flag recall | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
 | review rate | 0.35 | 0.50 | 0.33 | 0.33 | 0.50 | 0.33 | 0.33 | 0.33 | 0.33 | 0.25 | 0.33 | 0.42 |
 | retrieval recall@8 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 |
 | retrieval recall (all chunks) | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 | 0.32 |
 
 Review rate should be close to 0.17 (share of cases that need review); read it together with flag recall. Its worst run is the one furthest from that value.
+
+Default citations: if a minimal answer of pipeline v1 does not cite art-95-1, the code adds it. Citation precision and citation recall include these. The row without them counts only what the judge cited.
 
 ## Per-case stability
 
