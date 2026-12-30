@@ -12,6 +12,7 @@ from ai_act_check.corpus import Chunk
 from ai_act_check.ports import LLMClient, Retriever, Usage
 from ai_act_check.risk import RiskClass
 
+PROMPT_VERSION = "v0c"
 SYSTEM_PROMPT = """\
 You classify AI use cases under the EU AI Act (Regulation (EU) 2024/1689).
 

@@ -23,7 +23,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
 
+from ai_act_check import baseline
 from ai_act_check.corpus import CONSOLIDATED_CELEX_ID
+from ai_act_check.judge import PROMPT_VERSION, SYSTEM_PROMPTS
 from ai_act_check.ports import LLMClient
 from evals.metrics import (
     citation_precision,
@@ -208,6 +210,7 @@ def build_report(
     run_at: datetime,
     tag: str = "v0",
     pipeline: str = "v0",
+    prompt: str = baseline.PROMPT_VERSION,
 ) -> str:
     """Render the Markdown report: run info, metrics, stability, cost, and every answer."""
     if not all_runs or not all_runs[0]:
@@ -215,7 +218,7 @@ def build_report(
     # zip(*...) regroups the results: from one list per run to one tuple per case.
     by_case = list(zip(*all_runs, strict=True))
     sections = [
-        _header(all_runs, provider, deployment, run_at, tag, pipeline),
+        _header(all_runs, provider, deployment, run_at, tag, pipeline, prompt),
         _metrics_section(all_runs),
         *([_checks_section(all_runs)] if pipeline == "v1" else []),
         _stability_section(by_case),
@@ -242,6 +245,7 @@ def _header(
     run_at: datetime,
     tag: str,
     pipeline: str,
+    prompt: str,
 ) -> str:
     """Title and run information."""
     name, retrieval = PIPELINES[pipeline]
@@ -253,6 +257,7 @@ def _header(
             f"- Run at: {run_at:%Y-%m-%d %H:%M} UTC",
             f"- Deployment: `{deployment}`",
             f"- Model id: {models}",
+            f"- Prompt version: `{prompt}`",
             f"- Corpus: `{CONSOLIDATED_CELEX_ID}`, recitals from the 2024 text",
             f"- Golden set: {len(all_runs[0])} cases, retrieval: {retrieval}",
             f"- Runs: {len(all_runs)}",
@@ -460,6 +465,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--provider", choices=PROVIDERS, required=True)
     parser.add_argument("--pipeline", choices=list(PIPELINES), default="v0")
+    parser.add_argument("--prompt", choices=list(SYSTEM_PROMPTS), help="judge prompt of v1")
     parser.add_argument("--golden", type=Path, default=GOLDEN_V0_PATH)
     parser.add_argument("--runs", type=int, default=DEFAULT_RUNS, help="times to run every case")
     parser.add_argument("--workers", type=int, default=1, help="cases to run at the same time")
@@ -468,6 +474,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.runs < 1 or args.workers < 1:
         parser.error("--runs and --workers must be at least 1")
+    if args.prompt and args.pipeline != "v1":
+        parser.error("--prompt needs --pipeline v1")
+    prompt = baseline.PROMPT_VERSION if args.pipeline == "v0" else args.prompt or PROMPT_VERSION
 
     from ai_act_check.adapters.bm25_retriever import BM25Retriever
 
@@ -476,6 +485,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     name = f"{args.tag}-{args.provider}"
     setup = {
         "pipeline": args.pipeline,
+        "prompt": prompt,
         "deployment": deployment,
         "code": code_version(),
         "golden": _short_hash("".join(case.model_dump_json() for case in cases)),
@@ -485,14 +495,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     except ValueError as error:
         parser.error(str(error))
 
-    make_classifier = {"v0": baseline_classifier, "v1": pipeline_classifier}[args.pipeline]
-    classifier = make_classifier(llm, BM25Retriever.from_corpus())
+    retriever = BM25Retriever.from_corpus()
+    if args.pipeline == "v0":
+        classifier = baseline_classifier(llm, retriever)
+    else:
+        classifier = pipeline_classifier(llm, retriever, prompt)
     print(f"{len(cases)} cases x {args.runs} runs of {args.pipeline} on {name} ({deployment})")
     all_runs = run_many(cases, classifier, args.runs, args.workers, store)
 
     out = REPORTS_DIR / f"eval-{name}.md"
     report = build_report(
-        all_runs, args.provider, deployment, datetime.now(UTC), args.tag, args.pipeline
+        all_runs, args.provider, deployment, datetime.now(UTC), args.tag, args.pipeline, prompt
     )
     out.write_text(report + "\n")
     print(f"Wrote {out}")

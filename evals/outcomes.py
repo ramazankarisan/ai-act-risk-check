@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from ai_act_check.baseline import classify
 from ai_act_check.corpus import load_corpus
 from ai_act_check.extractor import LLMExtractor
+from ai_act_check.judge import PROMPT_VERSION
 from ai_act_check.pipeline import Nodes, PipelineResult, build_pipeline, run_pipeline
 from ai_act_check.ports import LLMClient, Retriever, Usage
 from ai_act_check.verdicts import OTHER, Verdict, combine_verdicts
@@ -79,14 +80,17 @@ def baseline_classifier(llm: LLMClient, retriever: Retriever, top_k: int = 8) ->
     return run
 
 
-def pipeline_classifier(llm: LLMClient, retriever: Retriever) -> Classifier:
-    """Pipeline v1: the LangGraph graph with the reviewed criteria map."""
+def pipeline_classifier(
+    llm: LLMClient, retriever: Retriever, prompt_version: str = PROMPT_VERSION
+) -> Classifier:
+    """Pipeline v1: the LangGraph graph with the reviewed criteria map and one judge prompt."""
     criteria = load_criteria()
     chunks_by_id = {chunk.chunk_id: chunk for chunk in load_corpus()}
 
     def run(gold: GoldenCase) -> Outcome:
         recorder = UsageRecorder(llm)  # a new one per case, so cases can run at the same time
-        nodes = Nodes(LLMExtractor(recorder), retriever, recorder, criteria, chunks_by_id)
+        extractor = LLMExtractor(recorder)
+        nodes = Nodes(extractor, retriever, recorder, criteria, chunks_by_id, prompt_version)
         result = run_pipeline(gold.description, build_pipeline(nodes))
         return pipeline_outcome(gold.id, result, recorder.usages)
 

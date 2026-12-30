@@ -8,7 +8,7 @@ Reads reports/raw/<name>.jsonl for both and writes reports/compare-<old>-<new>.m
 """
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from statistics import fmean
 
@@ -30,6 +30,11 @@ def load_runs(path: Path, cases: Sequence[GoldenCase]) -> list[list[CaseRun]]:
     ]
 
 
+def prompt_version(setup: Mapping[str, str]) -> str:
+    """Return the prompt version of a saved eval. Old files do not have one."""
+    return setup.get("prompt", "not saved")
+
+
 def best_value(metric: str, values: Sequence[float], ideal_rate: float) -> float:
     """Return the value of the best run, the counterpart of `worst_value`."""
     if metric == run_eval.SILENT_MISS_RATE:
@@ -40,21 +45,29 @@ def best_value(metric: str, values: Sequence[float], ideal_rate: float) -> float
 
 
 def build_report(
-    old: Sequence[Sequence[CaseRun]], new: Sequence[Sequence[CaseRun]], names: tuple[str, str]
+    old: Sequence[Sequence[CaseRun]],
+    new: Sequence[Sequence[CaseRun]],
+    names: tuple[str, str],
+    prompts: tuple[str, str],
 ) -> str:
-    """Render the comparison: metrics, every case, and cost."""
+    """Render the comparison: metrics, every case, cost, and why answers were wrong."""
     return "\n\n".join(
         [
-            _header(old, new, names),
+            _header(old, new, prompts, names),
             _metrics_section(old, new, names),
             _cases_section(old, new, names),
             _cost_section(old, new, names),
+            _wrong_answers_section(old, names[0]),
+            _wrong_answers_section(new, names[1]),
         ]
     )
 
 
 def _header(
-    old: Sequence[Sequence[CaseRun]], new: Sequence[Sequence[CaseRun]], names: tuple[str, str]
+    old: Sequence[Sequence[CaseRun]],
+    new: Sequence[Sequence[CaseRun]],
+    prompts: tuple[str, str],
+    names: tuple[str, str],
 ) -> str:
     """Title, size and how to read the report."""
     return "\n".join(
@@ -63,6 +76,7 @@ def _header(
             "",
             f"- Golden set: {len(old[0])} cases",
             f"- Runs: {len(old)} and {len(new)}",
+            f"- Prompt versions: `{prompts[0]}` and `{prompts[1]}`",
             "- **Not a held-out result.** The rules and prompts of the new pipeline were adjusted"
             " on these golden cases, so new cases can score lower.",
             "- Runs of the same case are not independent: more runs show how stable an answer is,"
@@ -171,6 +185,36 @@ def _cost_section(
     return "\n".join(lines)
 
 
+def _wrong_answers_section(runs: Sequence[Sequence[CaseRun]], name: str) -> str:
+    """Every answer with a wrong class, by case, with the judge's reasons."""
+    lines = [f"## Wrong answers of {name}"]
+    for case_runs in zip(*runs, strict=True):
+        gold = case_runs[0].gold
+        wrong = [
+            _wrong_answer(number, r)
+            for number, r in enumerate(case_runs, start=1)
+            if r.prediction.predicted_class != gold.expected_class
+        ]
+        if wrong:
+            lines += ["", f"### {gold.id}: expected {gold.expected_class}", "", *wrong]
+    return "\n".join(lines if len(lines) > 1 else [*lines, "", "None."])
+
+
+def _wrong_answer(number: int, r: CaseRun) -> str:
+    """One wrong answer: every verdict with its reason, or the short reasoning of old files."""
+    flag = "flagged" if r.prediction.flagged else "not flagged"
+    head = f"- **Run {number}: {r.prediction.predicted_class}, {flag}**"
+    if not r.outcome.verdicts:
+        return f"{head}: {' '.join(r.outcome.reasoning.split())}"
+    verdicts = [
+        f"  - `{v.criterion_id}`: {v.risk_class}"
+        + (f", could be {v.could_be}" if v.could_be else "")
+        + f". {' '.join(v.reason.split())}"
+        for v in r.outcome.verdicts
+    ]
+    return "\n".join([head, *verdicts])
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Read both evals and write the comparison."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
@@ -178,12 +222,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("new", help="name of the second eval, e.g. v1-foundry")
     args = parser.parse_args(argv)
     cases = load_golden()
-    old, new = [
-        load_runs(run_eval.REPORTS_DIR / "raw" / f"{name}.jsonl", cases)
-        for name in (args.old, args.new)
-    ]
+    paths = [run_eval.REPORTS_DIR / "raw" / f"{name}.jsonl" for name in (args.old, args.new)]
+    old, new = [load_runs(path, cases) for path in paths]
+    old_prompt, new_prompt = [prompt_version(read_outcomes(path)[0]) for path in paths]
     out = run_eval.REPORTS_DIR / f"compare-{args.old}-{args.new}.md"
-    out.write_text(build_report(old, new, (args.old, args.new)) + "\n", encoding="utf-8")
+    report = build_report(old, new, (args.old, args.new), (old_prompt, new_prompt))
+    out.write_text(report + "\n", encoding="utf-8")
     print(f"Wrote {out}")
 
 

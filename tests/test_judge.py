@@ -1,10 +1,14 @@
 """Tests for the judge prompt and call, with a fake LLM."""
 
+import hashlib
+
+import pytest
 from fakes import ScriptedLLM
 from test_targeted_retrieval import make_chunk
 
 from ai_act_check.judge import (
     SYSTEM_PROMPT,
+    SYSTEM_PROMPTS,
     JudgeAnswer,
     JudgeGroup,
     build_groups,
@@ -110,3 +114,19 @@ def test_system_prompt_accepts_conditions_from_a_normal_reading() -> None:
     assert (
         "- unclear: a fact that decides the class is missing, or the stated facts point" in prompt
     )
+
+
+@pytest.mark.parametrize(
+    ("version", "fingerprint"), [("v1", "35696ac8ad0a"), ("v1.1", "e111ae695697")]
+)
+def test_a_prompt_version_never_changes(version: str, fingerprint: str) -> None:
+    """Evals name their prompt version. For another text, add a new version."""
+    assert hashlib.sha256(SYSTEM_PROMPTS[version].encode()).hexdigest()[:12] == fingerprint
+
+
+def test_judge_uses_the_chosen_prompt_version() -> None:
+    llm = ScriptedLLM(JudgeAnswer(verdicts=[]))
+
+    judge("A tool for HR.", build_groups(make_retrieval()), llm, prompt_version="v1")
+
+    assert llm.calls[0][0] == SYSTEM_PROMPTS["v1"] != SYSTEM_PROMPT

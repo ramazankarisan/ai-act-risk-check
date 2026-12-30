@@ -21,8 +21,9 @@ uv run python scripts/download_ai_act.py        # fetch both AI Act HTML version
 uv run python -m ai_act_check.corpus            # build data/corpus/ai_act_chunks.jsonl
 uv run python -m scripts.corpus_diff            # compare 2024 text with law in force -> reports/corpus-diff.md
 uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c  # eval baseline (needs az login)
-uv run --env-file .env python -m evals.run_eval --provider foundry --pipeline v1 --runs 10 --workers 2 --tag v1  # eval pipeline v1; --resume continues
+uv run --env-file .env python -m evals.run_eval --provider foundry --pipeline v1 --runs 10 --workers 2 --tag v1.1  # eval pipeline v1; --resume continues, --prompt v1 uses the old judge prompt
 uv run python -m evals.compare v0c-10-foundry v1-foundry  # compare two saved evals -> reports/compare-*.md
+uv run python -m evals.rewrite_report v1-foundry  # write a report again from its saved runs, no LLM calls
 uv run --env-file .env python -m evals.run_retrieval --provider foundry --runs 3 --tag v1  # recall of rules + search, no judge
 uv run --env-file .env python -m scripts.show_extraction high_risk-001  # print the extracted facts of one golden case
 uv run --env-file .env python -m scripts.check_extraction  # prompt checks on the real model (not in CI)
@@ -75,7 +76,7 @@ Delegation rules:
 | `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (used by the pipeline) |
 | `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (used by the pipeline) |
 | `src/ai_act_check/targeted_retrieval.py` | `retrieve`: chunks of the matched rules, `art-95-1` if no rule is triggered, then search hits up to 12 (used by the pipeline) |
-| `src/ai_act_check/judge.py` | One LLM call per case: one verdict per matched rule, plus one for the group `other` |
+| `src/ai_act_check/judge.py` | One LLM call per case: one verdict per matched rule, plus one for the group `other`. Keeps every prompt version |
 | `src/ai_act_check/verify.py` | Checks the verdicts in code: removes citations that were not in the prompt, marks missing answers |
 | `src/ai_act_check/verdicts.py` | Verdict types and `combine_verdicts`: the final decision for a case |
 | `src/ai_act_check/pipeline.py` | LangGraph pipeline v1: extract, rules, retrieve, judge, verify, combine; returns a result with its trace |
@@ -87,7 +88,7 @@ Delegation rules:
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |
 | `data/corpus/` | Generated chunk files (`ai_act_chunks.jsonl`); rebuild with `python -m ai_act_check.corpus` |
 | `data/rules/` | `criteria_map.yaml`: facts -> chunk ids to check |
-| `evals/` | Golden set, `extraction_checks.yaml` (prompt checks, not golden cases), eval metrics, `run_eval.py` (runs every case N times with pipeline v0 or v1, writes `reports/eval-<tag>-<provider>.md`), `compare.py` (compares two evals) and `run_retrieval.py` (retrieval recall without the judge, writes `reports/retrieval-<tag>-<provider>.md`) |
+| `evals/` | Golden set, `extraction_checks.yaml` (prompt checks, not golden cases), eval metrics, `run_eval.py` (runs every case N times with pipeline v0 or v1, writes `reports/eval-<tag>-<provider>.md`), `compare.py` (compares two evals), `rewrite_report.py` (writes a report again from saved runs) and `run_retrieval.py` (retrieval recall without the judge, writes `reports/retrieval-<tag>-<provider>.md`) |
 | `reports/` | Eval run outputs and baselines; `reports/raw/` has every saved outcome (not in git) |
 | `.github/workflows/` | CI (`ci.yml`) and dependency audit (`security.yml`) |
 | `.claude/` | Claude Code settings, deny rules and hooks |
