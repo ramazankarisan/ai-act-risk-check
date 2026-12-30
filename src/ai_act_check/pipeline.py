@@ -1,0 +1,156 @@
+"""Pipeline v1 as a LangGraph graph: extract -> rules -> retrieve -> judge -> verify -> combine.
+
+The graph depends only on the ports, so tests pass in fakes and the eval real adapters. Only
+"extract" and "judge" call an LLM.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TypedDict
+from uuid import uuid4
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from pydantic import BaseModel
+
+from ai_act_check.corpus import Chunk
+from ai_act_check.facts import ExtractedFacts
+from ai_act_check.judge import JudgeAnswer, build_groups, judge
+from ai_act_check.ports import Extractor, LLMClient, Retriever, Usage
+from ai_act_check.risk import RiskClass
+from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
+from ai_act_check.targeted_retrieval import RetrievalResult, RetrievedChunk, retrieve
+from ai_act_check.verdicts import OTHER, Decision, Verdict, combine_verdicts
+from ai_act_check.verify import Verification, verify_verdicts
+
+
+class PipelineState(TypedDict, total=False):
+    """What the nodes share. Every node returns only the keys it adds (`total=False`)."""
+
+    trace_id: str
+    description: str
+    facts: ExtractedFacts
+    matches: list[CriterionMatch]
+    retrieval: RetrievalResult
+    answer: JudgeAnswer
+    judge_usage: Usage
+    verification: Verification
+    decision: Decision
+
+
+type PipelineGraph = CompiledStateGraph[PipelineState, None, PipelineState, PipelineState]
+
+
+class PipelineResult(BaseModel):
+    """The final answer for one case, with everything that led to it."""
+
+    trace_id: str
+    risk_class: RiskClass
+    needs_review: bool
+    caused_by: list[str]  # if unclear: criterion ids of the verdicts that caused it
+    citations: list[str]
+    facts: ExtractedFacts
+    matches: list[CriterionMatch]
+    chunks: list[RetrievedChunk]
+    verification: Verification  # the verdicts, and what was wrong with the judge's answer
+    judge_usage: Usage
+
+
+@dataclass(frozen=True)
+class Nodes:
+    """The steps of the graph and the parts they need."""
+
+    extractor: Extractor
+    retriever: Retriever
+    llm: LLMClient
+    criteria: list[Criterion]
+    chunks_by_id: Mapping[str, Chunk]
+
+    def extract(self, state: PipelineState) -> PipelineState:
+        """Read the facts out of the description."""
+        return {"facts": self.extractor.extract(state["description"])}
+
+    def rules(self, state: PipelineState) -> PipelineState:
+        """Find the rules that match the facts."""
+        return {"matches": match_criteria(state["facts"], self.criteria)}
+
+    def retrieve(self, state: PipelineState) -> PipelineState:
+        """Collect the provisions of the matched rules and the search hits."""
+        retrieval = retrieve(
+            state["description"],
+            state["facts"],
+            state["matches"],
+            self.chunks_by_id,
+            self.retriever,
+        )
+        return {"retrieval": retrieval}
+
+    def judge(self, state: PipelineState) -> PipelineState:
+        """Ask the LLM for one verdict per group."""
+        groups = build_groups(state["retrieval"])
+        answer, usage = judge(state["description"], groups, self.llm)
+        return {"answer": answer, "judge_usage": usage}
+
+    def verify(self, state: PipelineState) -> PipelineState:
+        """Check the verdicts and their citations."""
+        groups = build_groups(state["retrieval"])
+        return {"verification": verify_verdicts(state["answer"].verdicts, groups)}
+
+    def combine(self, state: PipelineState) -> PipelineState:
+        """Combine the verdicts into the final decision."""
+        return {"decision": combine_verdicts(state["verification"].verdicts)}
+
+
+def build_pipeline(nodes: Nodes) -> PipelineGraph:
+    """Connect the nodes one after another."""
+    steps = {
+        "extract": nodes.extract,
+        "rules": nodes.rules,
+        "retrieve": nodes.retrieve,
+        "judge": nodes.judge,
+        "verify": nodes.verify,
+        "combine": nodes.combine,
+    }
+    graph = StateGraph(PipelineState)
+    previous = START
+    for name, step in steps.items():
+        graph.add_node(name, step)
+        graph.add_edge(previous, name)
+        previous = name
+    graph.add_edge(previous, END)
+    return graph.compile()
+
+
+def run_pipeline(description: str, pipeline: PipelineGraph) -> PipelineResult:
+    """Classify one use-case description and return the decision with its trace."""
+    state = pipeline.invoke({"trace_id": str(uuid4()), "description": description})
+    decision: Decision = state["decision"]
+    verification: Verification = state["verification"]
+    return PipelineResult(
+        trace_id=state["trace_id"],
+        risk_class=decision.risk_class,
+        needs_review=decision.needs_review,
+        caused_by=decision.caused_by,
+        citations=final_citations(decision, verification.verdicts),
+        facts=state["facts"],
+        matches=state["matches"],
+        chunks=state["retrieval"].chunks,
+        verification=verification,
+        judge_usage=state["judge_usage"],
+    )
+
+
+def final_citations(decision: Decision, verdicts: Sequence[Verdict]) -> list[str]:
+    """Return the citations of the verdicts behind the decision, without duplicates.
+
+    - unclear: the verdicts that caused it.
+    - minimal: the group `other`, because the rules only say what does not apply.
+    - any other class: the verdicts with that class.
+    """
+    if decision.risk_class == RiskClass.UNCLEAR:
+        used = [v for v in verdicts if v.criterion_id in decision.caused_by]
+    elif decision.risk_class == RiskClass.MINIMAL:
+        used = [v for v in verdicts if v.criterion_id == OTHER]
+    else:
+        used = [v for v in verdicts if v.risk_class.value == decision.risk_class.value]
+    return list(dict.fromkeys(citation for verdict in used for citation in verdict.citations))

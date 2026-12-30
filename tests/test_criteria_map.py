@@ -11,6 +11,7 @@ from ai_act_check.corpus import load_corpus
 from ai_act_check.facts import Answer, Domain, ExtractedFacts
 from ai_act_check.rules import Criterion
 from ai_act_check.targeted_retrieval import DEFAULT_CHUNK_ID
+from ai_act_check.verdicts import OTHER
 
 MAP_PATH = Path(__file__).resolve().parents[1] / "data" / "rules" / "criteria_map.yaml"
 CRITERIA = [
@@ -209,3 +210,7 @@ def test_the_recital_on_high_risk_exceptions_is_read_with_them() -> None:
 
 def test_the_default_chunk_is_in_the_corpus(corpus_ids: set[str]) -> None:
     assert DEFAULT_CHUNK_ID in corpus_ids
+
+
+def test_no_row_uses_the_id_of_the_group_for_everything_else() -> None:
+    assert OTHER not in {row.id for row in CRITERIA}
