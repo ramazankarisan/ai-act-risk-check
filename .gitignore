@@ -23,6 +23,9 @@ htmlcov/
 # Generated corpus: rebuild with `uv run python -m ai_act_check.corpus`
 data/corpus/
 
+# Saved eval outcomes: large, and rebuilt by every eval
+reports/raw/
+
 # OS / editor
 .DS_Store
 .idea/
