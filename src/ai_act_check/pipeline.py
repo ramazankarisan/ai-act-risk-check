@@ -20,7 +20,12 @@ from ai_act_check.judge import PROMPT_VERSION, JudgeAnswer, build_groups, judge
 from ai_act_check.ports import Extractor, LLMClient, Retriever, Usage
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
-from ai_act_check.targeted_retrieval import RetrievalResult, RetrievedChunk, retrieve
+from ai_act_check.targeted_retrieval import (
+    DEFAULT_CHUNK_ID,
+    RetrievalResult,
+    RetrievedChunk,
+    retrieve,
+)
 from ai_act_check.verdicts import OTHER, Decision, Verdict, VerdictClass, combine_verdicts
 from ai_act_check.verify import Verification, verify_verdicts
 
@@ -50,6 +55,7 @@ class PipelineResult(BaseModel):
     needs_review: bool
     caused_by: list[str]  # if unclear: criterion ids of the verdicts that caused it
     citations: list[str]
+    default_citations: list[str]  # the citations that this code added, not the judge
     facts: ExtractedFacts
     matches: list[CriterionMatch]
     chunks: list[RetrievedChunk]
@@ -131,12 +137,15 @@ def run_pipeline(description: str, pipeline: PipelineGraph) -> PipelineResult:
         state = pipeline.invoke({"trace_id": str(uuid4()), "description": description})
     decision: Decision = state["decision"]
     verification: Verification = state["verification"]
+    judged = final_citations(decision, verification.verdicts)
+    default = default_citations(decision.risk_class, judged)
     return PipelineResult(
         trace_id=state["trace_id"],
         risk_class=decision.risk_class,
         needs_review=decision.needs_review,
         caused_by=list(dict.fromkeys(decision.caused_by)),
-        citations=final_citations(decision, verification.verdicts),
+        citations=judged + default,
+        default_citations=default,
         facts=state["facts"],
         matches=state["matches"],
         chunks=state["retrieval"].chunks,
@@ -160,3 +169,14 @@ def final_citations(decision: Decision, verdicts: Sequence[Verdict]) -> list[str
     else:
         used = [v for v in verdicts if v.risk_class.value == decision.risk_class.value]
     return list(dict.fromkeys(citation for verdict in used for citation in verdict.citations))
+
+
+def default_citations(risk_class: RiskClass, citations: Sequence[str]) -> list[str]:
+    """Return what to add to the judge's citations: `DEFAULT_CHUNK_ID` if the class is minimal.
+
+    No provision makes a system minimal, so the judge has nothing to cite. Art. 95(1), voluntary
+    codes of conduct, applies to these systems. Empty if the judge already cited it.
+    """
+    if risk_class == RiskClass.MINIMAL and DEFAULT_CHUNK_ID not in citations:
+        return [DEFAULT_CHUNK_ID]
+    return []

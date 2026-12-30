@@ -9,7 +9,7 @@ from ai_act_check.ports import Usage
 from ai_act_check.risk import RiskClass
 from ai_act_check.verdicts import PossibleClass, Verdict, VerdictClass
 from evals import compare, rewrite_report, run_eval
-from evals.outcomes import Outcome, OutcomeStore
+from evals.outcomes import Outcome, OutcomeStore, PipelineStats, with_default_citations
 from evals.schema import Prediction
 
 RIGHT = [case.expected_class for case in CASES]
@@ -106,3 +106,32 @@ def test_a_report_is_written_again_with_its_old_date(
     text = report.read_text()
     assert text.startswith("# Eval v9: pipeline v1 on foundry\n\n- Run at: 2026-01-02 03:04 UTC\n")
     assert "- Prompt version: `prompt-v9-foundry`" in text
+
+
+def test_a_saved_minimal_answer_of_v1_gets_the_default_citation() -> None:
+    old = outcome("c1", MINIMAL, calls=2)
+    old.stats = PipelineStats(
+        removed_citations=0,
+        missing_verdicts=0,
+        missing_could_be=0,
+        other_changed_class=False,
+        other_caused_review=False,
+    )
+    gold = CASES[0].model_copy(
+        update={"expected_class": MINIMAL, "expected_articles": ["art-95-1"], "should_flag": True}
+    )
+
+    new = with_default_citations(old)
+    metrics = run_eval.compute_metrics([run_eval.CaseRun(gold, new)])
+
+    assert new.prediction.cited_articles == new.default_citations == ["art-95-1"]
+    assert old.prediction.cited_articles == []
+    assert metrics["citation recall"] == 1.0
+    assert metrics[run_eval.RECALL_WITHOUT_DEFAULT] == 0.0
+    assert run_eval._cited(run_eval.CaseRun(gold, new)) == "art-95-1 (default)"
+
+
+def test_the_baseline_gets_no_default_citation() -> None:
+    old = outcome("c1", MINIMAL, calls=1)
+
+    assert with_default_citations(old) == old

@@ -13,7 +13,7 @@ from pathlib import Path
 from statistics import fmean
 
 from evals import run_eval
-from evals.outcomes import read_outcomes
+from evals.outcomes import read_outcomes, with_default_citations
 from evals.run_eval import CaseRun, compute_metrics, ideal_review_rate, worst_value
 from evals.schema import GoldenCase, load_golden
 
@@ -26,7 +26,8 @@ def load_runs(path: Path, cases: Sequence[GoldenCase]) -> list[list[CaseRun]]:
     if not jobs or set(jobs) != set(outcomes):
         raise ValueError(f"{path} is not complete for these golden cases")
     return [
-        [CaseRun(case, outcomes[run, case.id]) for case in cases] for run in range(1, n_runs + 1)
+        [CaseRun(case, with_default_citations(outcomes[run, case.id])) for case in cases]
+        for run in range(1, n_runs + 1)
     ]
 
 
@@ -107,7 +108,7 @@ def _metrics_section(
             means.append(fmean(values))
             cells.append(f"{fmean(values):.2f} ({worst:.2f} to {best:.2f})")
         lines.append(f"| {metric} | {cells[0]} | {cells[1]} | {means[1] - means[0]:+.2f} |")
-    lines += ["", f"The ideal review rate is {ideal:.2f}."]
+    lines += ["", f"The ideal review rate is {ideal:.2f}.", "", run_eval.DEFAULT_NOTE]
     return "\n".join(lines)
 
 
