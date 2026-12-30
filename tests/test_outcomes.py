@@ -1,5 +1,7 @@
 """Tests for eval outcomes: both pipelines, the statistics, and saving and continuing."""
 
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,7 @@ from ai_act_check.verdicts import PossibleClass, Verdict
 from evals import outcomes
 from evals.outcomes import Outcome, OutcomeStore, baseline_classifier, pipeline_classifier
 from evals.run_eval import run_many
+from evals.schema import GoldenCase
 
 SETUP = {"pipeline": "v1", "deployment": "dep", "code": "abc"}
 
@@ -57,6 +60,7 @@ def test_pipeline_outcome_has_the_prediction_and_the_deciding_reason() -> None:
     assert outcome.prediction.retrieved_articles == ["art-5-1-f", "hit-1"]
     assert outcome.prediction.flagged is False
     assert outcome.reasoning == "[emotions] Why."
+    assert [v.criterion_id for v in outcome.verdicts] == ["emotions", "other"]
 
 
 def test_stats_count_what_the_code_corrected() -> None:
@@ -141,6 +145,40 @@ def test_a_stopped_eval_continues_without_repeating_cases(tmp_path: Path) -> Non
     assert len(outcomes.read_outcomes(path)[1]) == 3
 
 
+def test_finished_cases_are_saved_even_if_an_earlier_one_fails(tmp_path: Path) -> None:
+    others_done = threading.Barrier(2, timeout=5)
+
+    def classifier(gold: GoldenCase) -> Outcome:
+        if gold.id == "c1":
+            others_done.wait()  # fail only after c2 has finished
+            raise RuntimeError("no connection")
+        outcome = baseline_classifier(
+            ScriptedLLM(make_answer(RiskClass.MINIMAL, [])), FakeRetriever({})
+        )(gold)
+        others_done.wait()
+        return outcome
+
+    store = OutcomeStore(tmp_path / "x.jsonl", SETUP, resume=False)
+    with pytest.raises(RuntimeError, match="no connection"):
+        run_many(CASES[:2], classifier, n_runs=1, workers=2, store=store)
+
+    assert list(outcomes.read_outcomes(store.path)[1]) == [(1, "c2")]
+
+
+def test_resume_ignores_a_line_cut_off_by_a_crash(tmp_path: Path) -> None:
+    path = tmp_path / "x.jsonl"
+    store = OutcomeStore(path, SETUP, resume=False)
+    outcome = outcome_of(verdict("emotions", "none"), verdict("other", "none"))
+    store.add(1, outcome)
+    with path.open("a") as file:
+        file.write('{"run": 2, "outc')
+
+    OutcomeStore(path, SETUP, resume=True).add(2, outcome)
+
+    saved = outcomes.read_outcomes(path)[1]
+    assert saved == {(1, "c1"): outcome, (2, "c1"): outcome}
+
+
 def test_an_existing_file_needs_resume(tmp_path: Path) -> None:
     OutcomeStore(tmp_path / "x.jsonl", SETUP, resume=False)
 
@@ -155,9 +193,13 @@ def test_resume_refuses_another_setup(tmp_path: Path) -> None:
         OutcomeStore(tmp_path / "x.jsonl", SETUP | {"code": "changed"}, resume=True)
 
 
-def test_several_workers_keep_every_case_in_its_place() -> None:
-    llm = ScriptedLLM(*[make_answer(RiskClass.MINIMAL, [])] * 12)
+def test_several_workers_keep_every_answer_with_its_case() -> None:
+    def classifier(gold: GoldenCase) -> Outcome:
+        time.sleep(0.02 if gold.id == "c1" else 0)  # c1 finishes last
+        llm = ScriptedLLM(make_answer(RiskClass.MINIMAL, [f"cited by {gold.id}"]))
+        return baseline_classifier(llm, FakeRetriever({}))(gold)
 
-    runs = run_many(CASES, baseline_classifier(llm, FakeRetriever({})), n_runs=4, workers=3)
+    runs = run_many(CASES, classifier, n_runs=4, workers=3)
 
-    assert [[r.prediction.case_id for r in run] for run in runs] == [["c1", "c2", "c3"]] * 4
+    expected = [["cited by c1"], ["cited by c2"], ["cited by c3"]]
+    assert [[r.prediction.cited_articles for r in run] for run in runs] == [expected] * 4
