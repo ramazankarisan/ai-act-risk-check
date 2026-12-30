@@ -40,6 +40,8 @@ def make_criterion(criterion_id: str, main: str, *chunks: str, **when: str) -> C
         id=criterion_id,
         when=when,
         main=main,
+        search_phrase=f"phrase of {criterion_id}",
+        search_phrase_status="draft",
         check_chunks=list(chunks),
         source="test",
         review_status="draft",
@@ -205,6 +207,7 @@ def test_a_match_returns_id_status_and_all_chunks(workplace: RawFact, status: st
             {
                 "criterion_id": "emotions-at-work",
                 "status": status,
+                "search_phrase": "phrase of emotions-at-work",
                 "check_chunks": ["art-5-1-f", "rec-18"],
             }
         )

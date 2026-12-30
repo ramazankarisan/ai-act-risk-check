@@ -24,7 +24,7 @@ from ai_act_check.extractor import LLMExtractor
 from ai_act_check.ports import Extractor, Retriever
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
-from ai_act_check.targeted_retrieval import MAX_CHUNKS, ChunkOrigin, RetrievedChunk, retrieve
+from ai_act_check.targeted_retrieval import MAX_CHUNKS, RetrievedChunk, retrieve
 from evals.metrics import retrieval_recall
 from evals.run_eval import DEFAULT_RUNS, PROVIDERS, REPORTS_DIR, TOP_K, make_llm
 from evals.schema import GOLDEN_V0_PATH, GoldenCase, Prediction, load_golden
@@ -34,6 +34,8 @@ CRITERIA_PATH = Path(__file__).resolve().parent.parent / "data" / "rules" / "cri
 RECALL_AT_K = f"recall@{TOP_K}"
 RECALL_ALL = "recall over all chunks"
 RECALL_SEARCH = "recall from search hits only"
+RECALL_SEARCH_AT_MAX = f"recall@{MAX_CHUNKS} from search hits only"
+AVERAGE_HITS = "average different search hits per case"
 AVERAGE_CHUNKS = "average chunks per case"
 
 
@@ -44,6 +46,7 @@ class RetrievalRun:
     gold: GoldenCase
     matches: list[CriterionMatch]
     chunks: list[RetrievedChunk]
+    raw_hit_ids: list[str]  # all search hits, before duplicates and rule chunks are removed
 
     @property
     def ids(self) -> list[str]:
@@ -51,9 +54,9 @@ class RetrievalRun:
         return [item.chunk.chunk_id for item in self.chunks]
 
     @property
-    def search_ids(self) -> list[str]:
-        """Ids of the chunks that only the search found."""
-        return [i.chunk.chunk_id for i in self.chunks if i.origin == ChunkOrigin.SEARCH]
+    def hit_ids(self) -> list[str]:
+        """The different search hits, best first, including those that are rule chunks."""
+        return list(dict.fromkeys(self.raw_hit_ids))
 
 
 def load_criteria(path: Path = CRITERIA_PATH) -> list[Criterion]:
@@ -72,8 +75,9 @@ def run_case(
     """Extract the facts of one case, match the rules and retrieve the chunks."""
     facts = extractor.extract(gold.description)
     matches = match_criteria(facts, criteria)
-    chunks = retrieve(gold.description, facts, matches, chunks_by_id, retriever)
-    return RetrievalRun(gold, matches, chunks)
+    result = retrieve(gold.description, facts, matches, chunks_by_id, retriever)
+    raw_hit_ids = [chunk.chunk_id for chunk in result.raw_hits]
+    return RetrievalRun(gold, matches, result.chunks, raw_hit_ids)
 
 
 def recall(golds: Sequence[GoldenCase], ids_per_case: Sequence[Sequence[str]]) -> float:
@@ -97,8 +101,10 @@ def compute_metrics(runs: Sequence[RetrievalRun]) -> dict[str, float]:
     return {
         RECALL_AT_K: recall(golds, [r.ids[:TOP_K] for r in runs]),
         RECALL_ALL: recall(golds, [r.ids for r in runs]),
-        RECALL_SEARCH: recall(golds, [r.search_ids for r in runs]),
+        RECALL_SEARCH: recall(golds, [r.hit_ids for r in runs]),
+        RECALL_SEARCH_AT_MAX: recall(golds, [r.hit_ids[:MAX_CHUNKS] for r in runs]),
         AVERAGE_CHUNKS: fmean(len(r.chunks) for r in runs),
+        AVERAGE_HITS: fmean(len(r.hit_ids) for r in runs),
     }
 
 
@@ -170,8 +176,10 @@ def _metrics_section(
         )
     lines += [
         "",
-        "Search hits only: chunks that no rule had already added. A chunk found by both counts"
-        " as a rule chunk, so this shows what search adds, not what it could find alone.",
+        f"Search hits only: everything the queries returned ({MAX_CHUNKS} hits per query, one"
+        " query per matched rule), including chunks that a rule had already added. Several"
+        f" queries return more than {MAX_CHUNKS} hits, so compare the @{MAX_CHUNKS} row with the"
+        " baseline below.",
         "",
         "## Baseline search (as in eval-v0c)",
         "",
@@ -193,13 +201,13 @@ def _cases_section(all_runs: Sequence[Sequence[RetrievalRun]]) -> str:
         "|---" * 6 + "|",
     ]
     for case_runs in zip(*all_runs, strict=True):
-        means = [fmean(compute_metrics([r])[name] for r in case_runs) for name in _METRIC_NAMES]
+        means = [fmean(compute_metrics([r])[name] for r in case_runs) for name in _CASE_METRICS]
         cells = " | ".join(f"{value:.2f}" for value in means)
         lines.append(f"| {case_runs[0].gold.id} | {cells} | {_missed(case_runs)} |")
     return "\n".join(lines)
 
 
-_METRIC_NAMES = (RECALL_AT_K, RECALL_ALL, RECALL_SEARCH, AVERAGE_CHUNKS)
+_CASE_METRICS = (RECALL_AT_K, RECALL_ALL, RECALL_SEARCH, AVERAGE_CHUNKS)
 
 
 def _missed(case_runs: Sequence[RetrievalRun]) -> str:

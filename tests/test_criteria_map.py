@@ -6,6 +6,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from ai_act_check.adapters.bm25_retriever import tokenize
 from ai_act_check.corpus import load_corpus
 from ai_act_check.facts import Answer, Domain, ExtractedFacts
 from ai_act_check.rules import Criterion
@@ -78,8 +79,13 @@ each_criterion = pytest.mark.parametrize("criterion", CRITERIA, ids=lambda row: 
 
 
 @pytest.fixture(scope="module")
-def corpus_ids() -> set[str]:
-    return {chunk.chunk_id for chunk in load_corpus()}
+def corpus_texts() -> dict[str, str]:
+    return {chunk.chunk_id: chunk.text for chunk in load_corpus()}
+
+
+@pytest.fixture(scope="module")
+def corpus_ids(corpus_texts: dict[str, str]) -> set[str]:
+    return set(corpus_texts)
 
 
 def test_ids_are_unique() -> None:
@@ -181,3 +187,13 @@ def test_the_limits_of_the_content_prohibitions_are_read_with_them() -> None:
 
     assert rows
     assert all({"art-5-1a", "art-5-1b"} <= set(row.check_chunks) for row in rows)
+
+
+@each_criterion
+def test_search_phrases_use_3_to_8_words_of_the_listed_provisions(
+    criterion: Criterion, corpus_texts: dict[str, str]
+) -> None:
+    law = " ".join(corpus_texts[chunk_id] for chunk_id in criterion.check_chunks)
+
+    assert 3 <= len(criterion.search_phrase.split()) <= 8
+    assert set(tokenize(criterion.search_phrase)) <= set(tokenize(law))

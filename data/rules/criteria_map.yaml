@@ -5,6 +5,8 @@
 #               "domains: employment" means that the list of domains contains employment.
 #               Write "true" and "false" in quotes: the facts store them as text.
 # main:         the condition that carries the row. If it is unknown, the row does not match.
+# search_phrase: 3 to 8 words from the listed provisions; part of the search query of the row.
+# search_phrase_status: like review_status, but only for the phrase.
 # check_chunks: corpus chunk ids to read if the row matches. A match is a reason to check a
 #               provision, not a classification.
 # source:       why the row exists.
@@ -22,6 +24,8 @@ criteria:
       infers_emotions: "true"
       in_workplace_or_education: "true"
     main: infers_emotions
+    search_phrase: infer emotions, workplace and education institutions
+    search_phrase_status: draft
     check_chunks: [art-5-1-f, art-3-pt-39, rec-18, rec-44]
     source: Art. 5(1)(f), Art. 3(39), recitals 18 and 44
     review_status: accepted
@@ -31,6 +35,8 @@ criteria:
       infers_emotions: "true"
       uses_biometrics: "true"
     main: infers_emotions
+    search_phrase: emotion recognition system, biometric data
+    search_phrase_status: draft
     check_chunks: [anx-III-1-c, art-50-3, art-3-pt-39, art-6-2, art-6-3]
     source: Annex III point 1(c), Art. 50(3), Art. 3(39), Art. 6(2) and (3)
     review_status: changed
@@ -44,6 +50,8 @@ criteria:
     when:
       scores_social_behaviour: "true"
     main: scores_social_behaviour
+    search_phrase: evaluation or classification, social behaviour, social score
+    search_phrase_status: draft
     check_chunks: [art-5-1-c]
     source: Art. 5(1)(c)
     review_status: accepted
@@ -52,6 +60,8 @@ criteria:
     when:
       influences_decisions: "true"
     main: influences_decisions
+    search_phrase: subliminal, manipulative or deceptive techniques, distorting the behaviour
+    search_phrase_status: draft
     check_chunks: [art-5-1-a]
     source: Art. 5(1)(a)
     review_status: accepted
@@ -60,6 +70,8 @@ criteria:
     when:
       targets_vulnerable_groups: "true"
     main: targets_vulnerable_groups
+    search_phrase: exploits vulnerabilities, age, disability, social or economic situation
+    search_phrase_status: draft
     check_chunks: [art-5-1-b]
     source: Art. 5(1)(b)
     review_status: accepted
@@ -70,6 +82,8 @@ criteria:
     when:
       interacts_with_people: "true"
     main: interacts_with_people
+    search_phrase: interact directly with natural persons, informed
+    search_phrase_status: draft
     check_chunks: [art-50-1]
     source: Art. 50(1); Art. 50 guidelines, point 30
     review_status: accepted
@@ -79,6 +93,8 @@ criteria:
     when:
       generates_content: "true"
     main: generates_content
+    search_phrase: synthetic audio, image, video or text, deep fake
+    search_phrase_status: draft
     check_chunks: [art-50-2, art-50-4, art-5-1-ba, art-5-1-bb, art-5-1a, art-5-1b]
     source: >-
       Art. 50(2) and (4), Art. 5(1)(ba) and (bb), Art. 5(1a) and (1b);
@@ -92,6 +108,8 @@ criteria:
     when:
       uses_biometrics: "true"
     main: uses_biometrics
+    search_phrase: biometric categorisation, remote biometric identification, facial recognition databases
+    search_phrase_status: draft
     check_chunks:
       - art-5-1-e
       - art-5-1-g
@@ -111,6 +129,8 @@ criteria:
     when:
       domains: biometrics
     main: domains
+    search_phrase: remote biometric identification systems, biometric categorisation
+    search_phrase_status: draft
     check_chunks: [anx-III-1-a, anx-III-1-b, art-5-1-e, art-5-1-g, art-5-1-h, art-6-2, art-6-3]
     source: Annex III points 1(a) and (b), Art. 5(1)(e), (g) and (h), Art. 6(2) and (3)
     review_status: accepted
@@ -119,6 +139,8 @@ criteria:
     when:
       domains: critical_infrastructure
     main: domains
+    search_phrase: safety components, critical digital infrastructure, road traffic, electricity
+    search_phrase_status: draft
     check_chunks: [anx-III-2, art-6-2, art-6-3]
     source: Annex III point 2, Art. 6(2) and (3)
     review_status: accepted
@@ -127,6 +149,8 @@ criteria:
     when:
       domains: education
     main: domains
+    search_phrase: admission, learning outcomes, educational and vocational training institutions
+    search_phrase_status: draft
     check_chunks: [anx-III-3-a, anx-III-3-b, anx-III-3-c, anx-III-3-d, art-6-2, art-6-3]
     source: Annex III point 3, Art. 6(2) and (3)
     review_status: accepted
@@ -135,6 +159,8 @@ criteria:
     when:
       domains: employment
     main: domains
+    search_phrase: recruitment or selection, promotion or termination, work-related relationships
+    search_phrase_status: draft
     check_chunks: [anx-III-4-a, anx-III-4-b, art-6-2, art-6-3]
     source: Annex III point 4, Art. 6(2) and (3)
     review_status: accepted
@@ -143,6 +169,8 @@ criteria:
     when:
       domains: essential_services
     main: domains
+    search_phrase: essential public assistance benefits, creditworthiness, insurance, emergency calls
+    search_phrase_status: draft
     check_chunks: [anx-III-5-a, anx-III-5-b, anx-III-5-c, anx-III-5-d, art-6-2, art-6-3]
     source: Annex III point 5, Art. 6(2) and (3)
     review_status: accepted
@@ -151,6 +179,8 @@ criteria:
     when:
       domains: law_enforcement
     main: domains
+    search_phrase: law enforcement authorities, criminal offences, evidence, profiling
+    search_phrase_status: draft
     check_chunks:
       - anx-III-6-a
       - anx-III-6-b
@@ -168,6 +198,8 @@ criteria:
     when:
       domains: migration
     main: domains
+    search_phrase: migration, asylum and border control, visa, residence permits
+    search_phrase_status: draft
     check_chunks: [anx-III-7-a, anx-III-7-b, anx-III-7-c, anx-III-7-d, art-6-2, art-6-3]
     source: Annex III point 7, Art. 6(2) and (3)
     review_status: accepted
@@ -176,6 +208,8 @@ criteria:
     when:
       domains: justice_and_democracy
     main: domains
+    search_phrase: judicial authority, facts and the law, election, referendum
+    search_phrase_status: draft
     check_chunks: [anx-III-8-a, anx-III-8-b, art-6-2, art-6-3]
     source: Annex III point 8, Art. 6(2) and (3)
     review_status: accepted

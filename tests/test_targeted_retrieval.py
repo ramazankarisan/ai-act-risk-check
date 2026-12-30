@@ -48,7 +48,13 @@ def make_facts(**values: tuple[str, float]) -> ExtractedFacts:
 
 
 def match(status: MatchStatus, *chunk_ids: str) -> CriterionMatch:
-    return CriterionMatch(criterion_id="x", status=status, check_chunks=list(chunk_ids))
+    """Build a match whose search phrase names its first chunk, e.g. "phrase of a"."""
+    return CriterionMatch(
+        criterion_id="x",
+        status=status,
+        search_phrase=f"phrase of {chunk_ids[0]}",
+        check_chunks=list(chunk_ids),
+    )
 
 
 def triggered(*chunk_ids: str) -> CriterionMatch:
@@ -67,8 +73,8 @@ def run(
     """Retrieve and return (chunk id, origin) pairs."""
     ids = {chunk_id for m in matches for chunk_id in m.check_chunks}
     by_id = {chunk_id: make_chunk(chunk_id) for chunk_id in ids}
-    found = retrieve(DESCRIPTION, facts or make_facts(), matches, by_id, retriever)
-    return [(item.chunk.chunk_id, item.origin.value) for item in found]
+    result = retrieve(DESCRIPTION, facts or make_facts(), matches, by_id, retriever)
+    return [(item.chunk.chunk_id, item.origin.value) for item in result.chunks]
 
 
 def numbered(prefix: str, count: int) -> list[str]:
@@ -76,7 +82,7 @@ def numbered(prefix: str, count: int) -> list[str]:
 
 
 def test_order_is_triggered_then_possible_then_search() -> None:
-    retriever = FakeRetriever({"text of": ["s1", "s2"]})
+    retriever = FakeRetriever({"phrase of": ["s1", "s2"]})
 
     found = run([possible("p1"), triggered("t1"), possible("p2"), triggered("t2")], retriever)
 
@@ -91,7 +97,7 @@ def test_order_is_triggered_then_possible_then_search() -> None:
 
 
 def test_duplicates_are_removed_and_a_rule_chunk_stays_a_rule_chunk() -> None:
-    retriever = FakeRetriever({"text of a": ["b", "s1"], "text of b": ["s1", "a", "s2"]})
+    retriever = FakeRetriever({"phrase of a": ["b", "s1"], "phrase of b": ["s1", "a", "s2"]})
 
     found = run([triggered("a", "c"), possible("b", "a")], retriever)
 
@@ -106,17 +112,16 @@ def test_duplicates_are_removed_and_a_rule_chunk_stays_a_rule_chunk() -> None:
 
 @pytest.mark.parametrize("rule_count", [MAX_CHUNKS, MAX_CHUNKS + 3])
 def test_rule_chunks_are_never_cut_and_leave_no_place_for_search(rule_count: int) -> None:
-    retriever = FakeRetriever({"text of": ["s1"]})
+    retriever = FakeRetriever({"phrase of": ["s1"]})
 
     found = run([triggered(*numbered("r", rule_count))], retriever)
 
     assert found == [(chunk_id, "rule") for chunk_id in numbered("r", rule_count)]
-    assert retriever.queries == []
 
 
 def test_search_fills_up_to_the_limit_even_if_its_best_hits_are_rule_chunks() -> None:
     rules = numbered("r", MAX_CHUNKS - 1)
-    retriever = FakeRetriever({"text of": [*rules, "s1", "s2"]})
+    retriever = FakeRetriever({"phrase of": [*rules, "s1", "s2"]})
 
     found = run([triggered(*rules)], retriever)
 
@@ -124,29 +129,45 @@ def test_search_fills_up_to_the_limit_even_if_its_best_hits_are_rule_chunks() ->
     assert found[-1] == ("s1", "search")
 
 
-def test_every_matched_rule_gets_one_query_with_rule_text_and_key_facts() -> None:
+def test_raw_hits_keep_duplicates_and_rule_chunks() -> None:
+    rules = numbered("r", MAX_CHUNKS)  # no place is left, but the search still runs
+    retriever = FakeRetriever({"phrase of": ["r-0", "s1"]})
+    by_id = {chunk_id: make_chunk(chunk_id) for chunk_id in rules}
+
+    result = retrieve(
+        DESCRIPTION, make_facts(), [triggered(*rules), possible("r-1")], by_id, retriever
+    )
+
+    assert [chunk.chunk_id for chunk in result.raw_hits] == ["r-0", "r-0", "s1", "s1"]
+    assert [item.chunk.chunk_id for item in result.chunks] == rules
+
+
+def test_every_matched_rule_gets_one_query_with_phrase_and_key_facts() -> None:
     retriever = FakeRetriever({})
     facts = make_facts(
         purpose=("ranks CVs", 0.9),
-        users=("recruiters", 0.0),  # no evidence
-        data_types=("CVs", 0.5),
+        users=("recruiters", 0.9),  # not part of the query
+        affected_persons=("applicants", 0.0),  # used even without evidence
     )
 
     run([possible("p1", "p2"), triggered("t1", "t2")], retriever, facts)
 
-    assert retriever.queries == ["text of t1 ranks CVs CVs", "text of p1 ranks CVs CVs"]
+    assert retriever.queries == [
+        "phrase of t1 ranks CVs applicants",
+        "phrase of p1 ranks CVs applicants",
+    ]
 
 
-def test_the_query_is_the_rule_text_if_no_key_fact_is_known() -> None:
+def test_the_query_is_the_phrase_if_no_key_fact_is_known() -> None:
     retriever = FakeRetriever({})
 
     run([triggered("t1")], retriever)
 
-    assert retriever.queries == ["text of t1"]
+    assert retriever.queries == ["phrase of t1"]
 
 
 def test_rules_take_turns_so_that_one_rule_cannot_fill_all_places() -> None:
-    retriever = FakeRetriever({"text of a": numbered("a-hit", 12), "text of b": ["b-hit"]})
+    retriever = FakeRetriever({"phrase of a": numbered("a-hit", 12), "phrase of b": ["b-hit"]})
 
     found = run([triggered("a"), triggered("b")], retriever)
 
