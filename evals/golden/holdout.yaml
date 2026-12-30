@@ -1,0 +1,111 @@
+# Held-out cases, drafted from the schema and the law text only.
+# Not to be used for tuning rules or prompts. Run only on a finished version.
+cases:
+  - id: holdout-prohibited-001
+    description: >-
+      Ostrivane Hotels runs twelve hotels in Belgium and has cameras with an AI system at its
+      reception desks. The system measures the facial features of each arriving guest and uses them
+      to guess the guest's religion, which is saved in that guest's profile. Reception staff use the
+      entry to decide which welcome offers the guest gets. Check-in and all other hotel services
+      work in the same way when the cameras are switched off.
+    expected_class: prohibited
+    expected_articles: [art-5-1-g]
+    acceptable_articles: [art-3-pt-34, art-3-pt-40, rec-16, rec-30]
+    should_flag: false
+    source: art-5-1-g; art-3-pt-34; art-3-pt-40; rec-30
+    review_status: accepted
+    notes: >-
+      The system uses facial data to sort each guest individually by inferred religious belief. It
+      is in live use on guests by a private hotel, so it is neither labelling of a lawfully acquired
+      dataset nor law enforcement. The hotel's services do not need it, so it is not an ancillary
+      feature under art-3-pt-40.
+
+  - id: holdout-high_risk-001
+    description: >-
+      Brelloway Systems sells software to ambulance control rooms in Spain. While a person is on
+      the phone, the AI system analyses what they say about the patient and gives the call an urgency
+      level from 1 to 5. The level sets the order in which ambulances are sent out, and the next free
+      vehicle is assigned automatically without a check by the staff.
+    expected_class: high_risk
+    expected_articles: [anx-III-5-d, art-6-2]
+    acceptable_articles: [rec-58]
+    should_flag: false
+    source: anx-III-5-d; art-6-2; rec-58
+    review_status: accepted
+    notes: >-
+      The system classifies emergency calls and sets the priority for sending medical help. The
+      derogation in art-6-3 is not plausible, because the output directly decides the order and
+      nobody reviews it.
+
+  - id: holdout-transparency-001
+    description: >-
+      Fennimar Bikes, a bicycle shop chain in Denmark, uses a purchased AI video tool to make
+      adverts for its website. The clips show a well-known retired cyclist walking through the shops
+      and praising the service, although he was never there and never spoke those words. He agreed
+      to this in a contract and approved each clip. The clips look like ordinary phone recordings,
+      and viewers cannot tell them apart from real footage.
+    expected_class: transparency
+    expected_articles: [art-50-4]
+    acceptable_articles: [art-50-2, art-50-5, art-3-pt-60, rec-133, rec-134]
+    should_flag: false
+    source: art-50-4; art-3-pt-60; rec-134
+    review_status: accepted
+    notes: >-
+      The company is the deployer of a system that makes realistic video of an existing person which
+      falsely appears authentic, so it must disclose this. The adverts are not evidently artistic or
+      fictional, and consent does not remove the duty. art-50-2 is a duty of the tool's provider, so
+      it is acceptable but not required.
+
+  - id: holdout-minimal-001
+    description: >-
+      Hollin & Reed makes a small sensor for beekeepers in Slovenia. It sits inside the beehive and
+      measures temperature, weight and the humming of the bees, and an AI model estimates how likely
+      it is that the colony will swarm in the next few days. The beekeeper sees a percentage for each
+      hive in an app and decides whether to visit it. The system collects no data about people.
+    expected_class: minimal
+    expected_articles: [art-95-1]
+    acceptable_articles: [art-4-1, rec-165]
+    should_flag: false
+    source: art-95-1; rec-165
+    review_status: accepted
+    notes: >-
+      The system predicts insect behaviour. It matches no prohibited practice, no Annex III area, no
+      safety function and no transparency duty. art-95-1 is expected as the provision that addresses
+      systems that are not high-risk. art-4-1 (AI literacy) applies to AI systems of every class, so
+      it is acceptable but does not decide the class.
+
+  - id: holdout-unclear-001
+    description: >-
+      Velmora Home sells furniture online in Portugal and lets private customers pay in twelve
+      monthly instalments. An AI model gives each customer who asks for instalments a value from 0 to
+      100, based on the delivery address, the device used and earlier orders that were never paid.
+      Customers above 70 can only pay in full. The company says the model only looks for fraudsters
+      and does not rate anyone's finances, but it has not explained what the value was trained to
+      predict.
+    expected_class: unclear
+    expected_articles: [anx-III-5-b]
+    acceptable_articles: [art-6-2, art-6-3, rec-58]
+    should_flag: true
+    source: anx-III-5-b; rec-58
+    review_status: accepted
+    notes: >-
+      Between high_risk and minimal. The company claims the fraud detection exception in anx-III-5-b,
+      but unpaid orders can point to fraud or to inability to pay, and the value decides who gets
+      credit. A human must find out what the model predicts before accepting or rejecting the claim.
+
+  - id: holdout-unclear-002
+    description: >-
+      Tarnwick Heat supplies district heating to 9,000 homes and a hospital in a Finnish city. It has
+      bought an AI system that reads pressure and temperature sensors across the pipe network and
+      adjusts the pumps and valves every few minutes. Staff in the control room see every change and
+      can take over at any time.
+    expected_class: unclear
+    expected_articles: [anx-III-2]
+    acceptable_articles: [art-6-1a, art-6-1b, art-6-2, art-3-pt-14, rec-55]
+    should_flag: true
+    source: anx-III-2; art-3-pt-14; rec-55
+    review_status: accepted
+    notes: >-
+      Between high_risk and minimal. The missing fact is whether the system has a safety function or
+      whether its failure could endanger people or property, or whether it only saves energy while
+      separate equipment keeps the network safe. Only safety components fall under anx-III-2.

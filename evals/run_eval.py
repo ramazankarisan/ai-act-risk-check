@@ -120,7 +120,9 @@ def run_many(
                 continue
             if error := future.exception():
                 errors.append(error)
-                pool.shutdown(wait=False, cancel_futures=True)
+                # Not pool.shutdown(cancel_futures=True): as_completed would wait forever.
+                for waiting in futures:
+                    waiting.cancel()
                 continue
             number, outcome = futures[future], future.result()
             case_id = outcome.prediction.case_id
