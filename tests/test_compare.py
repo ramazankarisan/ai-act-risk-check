@@ -7,7 +7,8 @@ from test_run_eval import CASES, table_row
 
 from ai_act_check.ports import Usage
 from ai_act_check.risk import RiskClass
-from evals import compare, run_eval
+from ai_act_check.verdicts import PossibleClass, Verdict, VerdictClass
+from evals import compare, rewrite_report, run_eval
 from evals.outcomes import Outcome, OutcomeStore
 from evals.schema import Prediction
 
@@ -23,7 +24,8 @@ def outcome(case_id: str, risk_class: RiskClass, calls: int, flagged: bool = Fal
 
 def save(path: Path, runs: list[list[RiskClass]], calls: int = 1) -> None:
     """Save one outcome per class; every inner list is one run over the cases."""
-    store = OutcomeStore(path, {"pipeline": "x"}, resume=False)
+    setup = {"pipeline": "v1", "deployment": "dep", "prompt": f"prompt-{path.stem}"}
+    store = OutcomeStore(path, setup, resume=False)
     for number, classes in enumerate(runs, start=1):
         for case, risk_class in zip(CASES, classes, strict=False):
             store.add(number, outcome(case.id, risk_class, calls))
@@ -51,6 +53,8 @@ def test_main_writes_the_comparison(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert table_row(report, "tokens")[1:] == ["1,000", "2,000"]
     assert table_row(report, "LLM time p50")[1:] == ["2.0 s", "4.0 s"]
     assert "Not a held-out result" in report
+    assert "- Prompt versions: `prompt-old` and `prompt-new`" in report
+    assert "### c1: expected prohibited\n\n- **Run 1: minimal, not flagged**: Why." in report
 
 
 def test_an_incomplete_eval_is_refused(tmp_path: Path) -> None:
@@ -66,3 +70,39 @@ def test_an_incomplete_eval_is_refused(tmp_path: Path) -> None:
 )
 def test_best_value_depends_on_the_metric(metric: str, expected: float) -> None:
     assert compare.best_value(metric, [0.4, 0.1, 0.2], ideal_rate=0.21) == expected
+
+
+def test_a_wrong_answer_shows_every_verdict_with_its_reason() -> None:
+    wrong = outcome("c1", RiskClass.UNCLEAR, calls=2, flagged=True)
+    wrong.verdicts = [
+        Verdict(
+            criterion_id="emotions",
+            risk_class=VerdictClass.UNCLEAR,
+            could_be=PossibleClass.PROHIBITED,
+            citations=["art-5-1-f"],
+            reason="Only a claim.",
+        )
+    ]
+
+    lines = compare._wrong_answer(3, run_eval.CaseRun(CASES[0], wrong)).splitlines()
+
+    assert lines == [
+        "- **Run 3: unclear, flagged**",
+        "  - `emotions`: unclear, could be prohibited. Only a claim.",
+    ]
+
+
+def test_a_report_is_written_again_with_its_old_date(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(run_eval, "REPORTS_DIR", tmp_path)
+    monkeypatch.setattr(rewrite_report, "load_golden", lambda: CASES)
+    save(tmp_path / "raw" / "v9-foundry.jsonl", [RIGHT])
+    report = tmp_path / "eval-v9-foundry.md"
+    report.write_text("# Old\n\n- Run at: 2026-01-02 03:04 UTC\n")
+
+    rewrite_report.main(["v9-foundry"])
+
+    text = report.read_text()
+    assert text.startswith("# Eval v9: pipeline v1 on foundry\n\n- Run at: 2026-01-02 03:04 UTC\n")
+    assert "- Prompt version: `prompt-v9-foundry`" in text

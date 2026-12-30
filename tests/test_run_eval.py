@@ -283,7 +283,13 @@ def test_main_writes_report_for_provider(monkeypatch: pytest.MonkeyPatch, tmp_pa
     report = (tmp_path / "eval-v0-foundry.md").read_text()
     assert "# Eval v0: baseline on foundry" in report
     assert "`dep-x`" in report
+    assert "- Prompt version: `v0c`" in report
     assert "| c1 |" in report
+
+
+def test_main_refuses_a_judge_prompt_for_the_baseline() -> None:
+    with pytest.raises(SystemExit):
+        run_eval.main(["--provider", "foundry", "--tag", "x", "--prompt", "v1"])
 
 
 def test_main_tag_sets_report_title_and_file_name(

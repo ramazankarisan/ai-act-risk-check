@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from ai_act_check.corpus import Chunk
 from ai_act_check.facts import ExtractedFacts
-from ai_act_check.judge import JudgeAnswer, build_groups, judge
+from ai_act_check.judge import PROMPT_VERSION, JudgeAnswer, build_groups, judge
 from ai_act_check.ports import Extractor, LLMClient, Retriever, Usage
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
@@ -66,6 +66,7 @@ class Nodes:
     llm: LLMClient
     criteria: list[Criterion]
     chunks_by_id: Mapping[str, Chunk]
+    prompt_version: str = PROMPT_VERSION  # which judge prompt to use
 
     def extract(self, state: PipelineState) -> PipelineState:
         """Read the facts out of the description."""
@@ -89,7 +90,7 @@ class Nodes:
     def judge(self, state: PipelineState) -> PipelineState:
         """Ask the LLM for one verdict per group."""
         groups = build_groups(state["retrieval"])
-        answer, usage = judge(state["description"], groups, self.llm)
+        answer, usage = judge(state["description"], groups, self.llm, self.prompt_version)
         return {"answer": answer, "judge_usage": usage}
 
     def verify(self, state: PipelineState) -> PipelineState:
