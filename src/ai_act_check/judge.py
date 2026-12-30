@@ -29,9 +29,9 @@ Judge every group on its own provisions:
 If several classes apply in one group, choose the most severe: prohibited, then high_risk, then
 transparency.
 
-The group "{OTHER}" is different. Its provisions were found by a search, so they may not fit, and
-it can have none. Its question is: do the search hits or the description point to a class that no
-listed rule covers? If not, the verdict is none.
+The group "{OTHER}" is different. Its provisions were not chosen by a rule but mostly found by a
+search, so they may not fit, and the list can be empty. Its question is: do the search hits or
+the description point to a class that no listed rule covers? If not, the verdict is none.
 
 For every verdict:
 - could_be: only if the class is unclear, the most severe class that is still possible.

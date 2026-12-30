@@ -17,19 +17,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
 
-import yaml
-
 from ai_act_check.corpus import CONSOLIDATED_CELEX_ID, Chunk, load_corpus
 from ai_act_check.extractor import LLMExtractor
 from ai_act_check.ports import Extractor, Retriever
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
 from ai_act_check.targeted_retrieval import MAX_CHUNKS, ChunkOrigin, RetrievedChunk, retrieve
+from evals.criteria import load_criteria
 from evals.metrics import retrieval_recall
 from evals.run_eval import DEFAULT_RUNS, PROVIDERS, REPORTS_DIR, TOP_K, make_llm
 from evals.schema import GOLDEN_V0_PATH, GoldenCase, Prediction, load_golden
-
-CRITERIA_PATH = Path(__file__).resolve().parent.parent / "data" / "rules" / "criteria_map.yaml"
 
 RECALL_AT_K = f"recall@{TOP_K}"
 RECALL_ALL = "recall over all chunks"
@@ -64,12 +61,6 @@ class RetrievalRun:
     def hit_ids(self) -> list[str]:
         """The different search hits, best first, including those that are rule chunks."""
         return list(dict.fromkeys(self.raw_hit_ids))
-
-
-def load_criteria(path: Path = CRITERIA_PATH) -> list[Criterion]:
-    """Load and validate the criteria map."""
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return [Criterion.model_validate(row) for row in data["criteria"]]
 
 
 def run_case(
