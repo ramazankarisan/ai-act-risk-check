@@ -74,7 +74,9 @@ def combine_verdicts(verdicts: Sequence[Verdict]) -> Decision:
     caused_by = [
         verdict.criterion_id
         for verdict in verdicts
-        if verdict.could_be is not None and SEVERITY[verdict.could_be] > SEVERITY[highest]
+        if verdict.risk_class is VerdictClass.UNCLEAR
+        and verdict.could_be is not None
+        and SEVERITY[verdict.could_be] > SEVERITY[highest]
     ]
     if caused_by:
         return Decision(risk_class=RiskClass.UNCLEAR, needs_review=True, caused_by=caused_by)
