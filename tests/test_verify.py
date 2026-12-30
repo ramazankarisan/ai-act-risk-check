@@ -38,7 +38,8 @@ def test_a_good_answer_stays_unchanged() -> None:
 
     assert result.verdicts == verdicts
     assert result.removed_citations == {}
-    assert result.missing_verdicts == result.missing_could_be == result.unknown_groups == []
+    assert result.missing_verdicts == result.missing_could_be == []
+    assert result.double_verdicts == result.unknown_groups == []
 
 
 def test_invented_citations_are_removed_and_listed() -> None:
@@ -119,3 +120,10 @@ def test_verdicts_follow_the_order_of_the_groups_and_doubles_are_kept() -> None:
     result = verify_verdicts([NOTHING_FOUND, first, second], GROUPS)
 
     assert result.verdicts == [first, second, NOTHING_FOUND]
+    assert result.double_verdicts == ["emotions"]
+
+
+def test_invented_citations_of_double_verdicts_are_all_listed() -> None:
+    answers = [verdict("prohibited", "art-98"), verdict("none", "art-99"), NOTHING_FOUND]
+
+    assert verify_verdicts(answers, GROUPS).removed_citations == {"emotions": ["art-98", "art-99"]}

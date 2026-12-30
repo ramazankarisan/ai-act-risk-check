@@ -4,8 +4,9 @@ description: >-
   Reviews the current branch diff against this project's architecture and authoring rules
   before a PR is opened. Use proactively after finishing a change and before `gh pr create`.
   Checks vendor neutrality of the core, Protocol boundaries, typing and docstrings, public-data
-  rule, maintainer-reviewed areas (golden set, rules node, metrics) and change size. Returns
-  severity-tagged findings as file:line. Read-only: never edits files, commits or pushes.
+  rule, maintainer-reviewed areas (golden set, rules node, final decision, metrics) and change
+  size. Returns severity-tagged findings as file:line. Read-only: never edits files, commits or
+  pushes.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 color: purple

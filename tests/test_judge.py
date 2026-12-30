@@ -76,6 +76,11 @@ def test_judge_makes_one_call_and_never_mentions_the_match_status() -> None:
     assert "triggered" not in system + user
 
 
+def test_system_prompt_names_both_ways_to_high_risk() -> None:
+    assert "Article 6(1)" in SYSTEM_PROMPT
+    assert "Annex III" in SYSTEM_PROMPT
+
+
 def test_system_prompt_explains_every_class() -> None:
     for risk_class in VerdictClass:
         assert f"- {risk_class}: " in SYSTEM_PROMPT

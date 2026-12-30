@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langsmith import tracing_context
 from pydantic import BaseModel
 
 from ai_act_check.corpus import Chunk
@@ -20,7 +21,7 @@ from ai_act_check.ports import Extractor, LLMClient, Retriever, Usage
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
 from ai_act_check.targeted_retrieval import RetrievalResult, RetrievedChunk, retrieve
-from ai_act_check.verdicts import OTHER, Decision, Verdict, combine_verdicts
+from ai_act_check.verdicts import OTHER, Decision, Verdict, VerdictClass, combine_verdicts
 from ai_act_check.verify import Verification, verify_verdicts
 
 
@@ -123,14 +124,17 @@ def build_pipeline(nodes: Nodes) -> PipelineGraph:
 
 def run_pipeline(description: str, pipeline: PipelineGraph) -> PipelineResult:
     """Classify one use-case description and return the decision with its trace."""
-    state = pipeline.invoke({"trace_id": str(uuid4()), "description": description})
+    # LangGraph sends every run to LangSmith, an outside service, if LANGSMITH_TRACING is set.
+    # Descriptions must not leave this system, so it is always off here.
+    with tracing_context(enabled=False):
+        state = pipeline.invoke({"trace_id": str(uuid4()), "description": description})
     decision: Decision = state["decision"]
     verification: Verification = state["verification"]
     return PipelineResult(
         trace_id=state["trace_id"],
         risk_class=decision.risk_class,
         needs_review=decision.needs_review,
-        caused_by=decision.caused_by,
+        caused_by=list(dict.fromkeys(decision.caused_by)),
         citations=final_citations(decision, verification.verdicts),
         facts=state["facts"],
         matches=state["matches"],
@@ -148,7 +152,8 @@ def final_citations(decision: Decision, verdicts: Sequence[Verdict]) -> list[str
     - any other class: the verdicts with that class.
     """
     if decision.risk_class == RiskClass.UNCLEAR:
-        used = [v for v in verdicts if v.criterion_id in decision.caused_by]
+        unclear = [v for v in verdicts if v.risk_class == VerdictClass.UNCLEAR]
+        used = [v for v in unclear if v.criterion_id in decision.caused_by]
     elif decision.risk_class == RiskClass.MINIMAL:
         used = [v for v in verdicts if v.criterion_id == OTHER]
     else:
