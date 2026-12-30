@@ -4,10 +4,6 @@ import pytest
 
 from ai_act_check.verdicts import Decision, PossibleClass, Verdict, VerdictClass, combine_verdicts
 
-# While combine_verdicts is a stub, its NotImplementedError counts as an expected failure. A
-# wrong result still fails. Remove this mark when combine_verdicts is implemented.
-pytestmark = pytest.mark.xfail(raises=NotImplementedError, strict=False, reason="stub")
-
 PROHIBITED = PossibleClass.PROHIBITED
 HIGH_RISK = PossibleClass.HIGH_RISK
 TRANSPARENCY = PossibleClass.TRANSPARENCY

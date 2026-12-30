@@ -27,10 +27,6 @@ CHUNKS = {i: make_chunk(i) for i in ["art-5-1-f", "art-50-1", "art-95-1"]}
 EMOTION_FACTS = make_facts(infers_emotions=("true", 0.9), uses_biometrics=("true", 0.9))
 POSSIBLE_FACTS = make_facts(infers_emotions=("true", 0.9))  # biometrics unknown
 
-# The tests with this mark need the real combine_verdicts. Remove it with the one in
-# test_combine_verdicts.py.
-needs_combine = pytest.mark.xfail(raises=NotImplementedError, strict=False, reason="stub")
-
 
 class FakeExtractor:
     """Returns fixed facts and records the descriptions."""
@@ -205,7 +201,6 @@ def test_citations_come_from_the_verdicts_behind_the_decision(
 # --- the whole graph with the real combine_verdicts ---------------------------------------
 
 
-@needs_combine
 def test_a_prohibited_case() -> None:
     result = run(
         EMOTION_FACTS, verdict("emotions", "prohibited", "art-5-1-f"), verdict("other", "none")
@@ -215,7 +210,6 @@ def test_a_prohibited_case() -> None:
     assert result.citations == ["art-5-1-f"]
 
 
-@needs_combine
 def test_a_minimal_case_without_a_rule_cites_the_default_provision() -> None:
     result = run(make_facts(), verdict("other", "none", "art-95-1"))
 
@@ -224,7 +218,6 @@ def test_a_minimal_case_without_a_rule_cites_the_default_provision() -> None:
     assert result.citations == ["art-95-1"]
 
 
-@needs_combine
 def test_an_invented_citation_sends_the_case_to_a_human() -> None:
     result = run(
         EMOTION_FACTS, verdict("emotions", "prohibited", "art-99"), verdict("other", "none")
@@ -234,7 +227,6 @@ def test_an_invented_citation_sends_the_case_to_a_human() -> None:
     assert result.caused_by == ["emotions"]
 
 
-@needs_combine
 def test_a_possible_rule_alone_does_not_cause_a_review() -> None:
     result = run(POSSIBLE_FACTS, verdict("emotions", "none"), verdict("other", "none", "art-95-1"))
 
@@ -242,7 +234,6 @@ def test_a_possible_rule_alone_does_not_cause_a_review() -> None:
     assert (result.risk_class, result.needs_review) == (RiskClass.MINIMAL, False)
 
 
-@needs_combine
 def test_an_unclear_verdict_on_a_possible_rule_causes_a_review() -> None:
     answer = verdict("emotions", "unclear", "art-5-1-f", could_be=PossibleClass.PROHIBITED)
 
@@ -253,7 +244,6 @@ def test_an_unclear_verdict_on_a_possible_rule_causes_a_review() -> None:
     assert result.citations == ["art-5-1-f"]
 
 
-@needs_combine
 def test_the_group_other_can_find_a_class_that_no_rule_covers() -> None:
     result = run(make_facts(), verdict("other", "high_risk", "hit-1"))
 

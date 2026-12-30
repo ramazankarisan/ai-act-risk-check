@@ -46,6 +46,10 @@ class Decision(BaseModel):
     caused_by: list[str]  # if unclear: criterion ids of the verdicts that caused it
 
 
+# From least to most severe. "none" and "unclear" are not on this ladder.
+SEVERITY = {"minimal": 0, "transparency": 1, "high_risk": 2, "prohibited": 3}
+
+
 def combine_verdicts(verdicts: Sequence[Verdict]) -> Decision:
     """Combine all verdicts of one case into the final decision.
 
@@ -62,4 +66,16 @@ def combine_verdicts(verdicts: Sequence[Verdict]) -> Decision:
 
     `verify_verdicts` makes sure that `could_be` is set for every unclear verdict.
     """
-    raise NotImplementedError  # TODO(ramazan)
+    highest = "minimal"
+    for verdict in verdicts:
+        if verdict.risk_class in SEVERITY and SEVERITY[verdict.risk_class] > SEVERITY[highest]:
+            highest = verdict.risk_class
+
+    caused_by = [
+        verdict.criterion_id
+        for verdict in verdicts
+        if verdict.could_be is not None and SEVERITY[verdict.could_be] > SEVERITY[highest]
+    ]
+    if caused_by:
+        return Decision(risk_class=RiskClass.UNCLEAR, needs_review=True, caused_by=caused_by)
+    return Decision(risk_class=RiskClass(highest), needs_review=False, caused_by=[])
