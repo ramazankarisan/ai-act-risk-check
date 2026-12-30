@@ -10,6 +10,7 @@ from ai_act_check.adapters.bm25_retriever import tokenize
 from ai_act_check.corpus import load_corpus
 from ai_act_check.facts import Answer, Domain, ExtractedFacts
 from ai_act_check.rules import Criterion
+from ai_act_check.targeted_retrieval import DEFAULT_CHUNK_ID
 
 MAP_PATH = Path(__file__).resolve().parents[1] / "data" / "rules" / "criteria_map.yaml"
 CRITERIA = [
@@ -197,3 +198,14 @@ def test_search_phrases_use_3_to_8_words_of_the_listed_provisions(
 
     assert 3 <= len(criterion.search_phrase.split()) <= 8
     assert set(tokenize(criterion.search_phrase)) <= set(tokenize(law))
+
+
+def test_the_recital_on_high_risk_exceptions_is_read_with_them() -> None:
+    rows = [row for row in CRITERIA if "art-6-3" in row.check_chunks]
+
+    assert rows
+    assert all("rec-53" in row.check_chunks for row in rows)
+
+
+def test_the_default_chunk_is_in_the_corpus(corpus_ids: set[str]) -> None:
+    assert DEFAULT_CHUNK_ID in corpus_ids

@@ -1,7 +1,8 @@
 """Targeted retrieval: the provisions named by the matched rules, then search hits.
 
 The rules know which provisions to read, so their chunks always come first and are never cut.
-Search fills the remaining places. Not connected to the baseline yet.
+If no rule is triggered, Art. 95(1) is added. Search fills the remaining places. Not connected
+to the baseline yet.
 """
 
 from collections.abc import Mapping, Sequence
@@ -16,14 +17,19 @@ from ai_act_check.rules import CriterionMatch, MatchStatus
 
 MAX_CHUNKS = 12
 
+# Voluntary codes of conduct, which apply to systems without other duties. Only evidence for the
+# judge: this chunk does not mean that the risk class is minimal.
+DEFAULT_CHUNK_ID = "art-95-1"
+
 # Facts in free text that are part of every query of a matched rule.
 KEY_FACTS = ("purpose", "affected_persons", "data_types")
 
 
 class ChunkOrigin(StrEnum):
-    """Where a chunk came from. A chunk found by both a rule and a search counts as "rule"."""
+    """Where a chunk came from. If there are several origins, the first one in this list counts."""
 
     RULE = "rule"
+    DEFAULT = "default"
     SEARCH = "search"
 
 
@@ -37,10 +43,12 @@ class RetrievedChunk:
 
 @dataclass(frozen=True)
 class RetrievalResult:
-    """The chunks to pass on, and everything the search returned (only for measuring)."""
+    """The chunks to pass on, the rule chunks per rule, and the raw search results."""
 
     chunks: list[RetrievedChunk]
-    raw_hits: list[Chunk]  # before duplicates and rule chunks are removed
+    # criterion id -> its chunks, triggered rules first; a chunk can be in several groups
+    rule_groups: dict[str, list[Chunk]]
+    raw_hits: list[Chunk]  # only for measuring: with duplicates and rule chunks
 
 
 def retrieve(
@@ -52,25 +60,33 @@ def retrieve(
 ) -> RetrievalResult:
     """Return the chunks of the matched rules, then search hits, without duplicates.
 
-    Order: chunks of triggered rules, chunks of possible rules, search hits. Rule chunks are
-    never cut, so there can be more than `MAX_CHUNKS`. Search hits are added only until
-    `MAX_CHUNKS` is reached.
+    Order: chunks of triggered rules, chunks of possible rules, the default chunk if no rule
+    is triggered, search hits. Only search hits are limited: they are added until there are
+    `MAX_CHUNKS` chunks.
     """
     ordered = triggered_first(matches)
+    rule_groups = {
+        match.criterion_id: [chunks_by_id[chunk_id] for chunk_id in match.check_chunks]
+        for match in ordered
+    }
     # A dict keeps the order in which keys are added, so it removes duplicates in place.
     found = {
-        chunk_id: RetrievedChunk(chunks_by_id[chunk_id], ChunkOrigin.RULE)
-        for match in ordered
-        for chunk_id in match.check_chunks
+        chunk.chunk_id: RetrievedChunk(chunk, ChunkOrigin.RULE)
+        for group in rule_groups.values()
+        for chunk in group
     }
+    if not any(match.status == MatchStatus.TRIGGERED for match in matches):
+        default = RetrievedChunk(chunks_by_id[DEFAULT_CHUNK_ID], ChunkOrigin.DEFAULT)
+        found.setdefault(DEFAULT_CHUNK_ID, default)
+
     raw_hits = search_hits(build_queries(description, facts, ordered), retriever)
     for chunk in raw_hits:
         if len(found) >= MAX_CHUNKS:
             break
         # setdefault adds the chunk only if its id is not there yet, so a hit that is already
-        # a rule chunk uses up no place.
+        # there uses up no place.
         found.setdefault(chunk.chunk_id, RetrievedChunk(chunk, ChunkOrigin.SEARCH))
-    return RetrievalResult(list(found.values()), raw_hits)
+    return RetrievalResult(list(found.values()), rule_groups, raw_hits)
 
 
 def triggered_first(matches: Sequence[CriterionMatch]) -> list[CriterionMatch]:

@@ -72,7 +72,7 @@ Delegation rules:
 | `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |
 | `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (not connected to the baseline yet) |
 | `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (not connected to the baseline yet) |
-| `src/ai_act_check/targeted_retrieval.py` | `retrieve`: chunks of the matched rules first, then BM25 hits, up to 12 (not connected to the baseline yet) |
+| `src/ai_act_check/targeted_retrieval.py` | `retrieve`: chunks of the matched rules, `art-95-1` if no rule is triggered, then search hits up to 12 (not connected to the baseline yet) |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
 | `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |

@@ -33,8 +33,9 @@ CRITERIA_PATH = Path(__file__).resolve().parent.parent / "data" / "rules" / "cri
 
 RECALL_AT_K = f"recall@{TOP_K}"
 RECALL_ALL = "recall over all chunks"
-RECALL_SEARCH = "recall from search hits only"
-RECALL_SEARCH_AT_MAX = f"recall@{MAX_CHUNKS} from search hits only"
+RECALL_SEARCH = "search alone, all raw hits"
+RECALL_SEARCH_AT_K = f"search alone, recall@{TOP_K}"
+RECALL_SEARCH_AT_MAX = f"search alone, recall@{MAX_CHUNKS}"
 AVERAGE_HITS = "average different search hits per case"
 AVERAGE_CHUNKS = "average chunks per case"
 
@@ -102,6 +103,7 @@ def compute_metrics(runs: Sequence[RetrievalRun]) -> dict[str, float]:
         RECALL_AT_K: recall(golds, [r.ids[:TOP_K] for r in runs]),
         RECALL_ALL: recall(golds, [r.ids for r in runs]),
         RECALL_SEARCH: recall(golds, [r.hit_ids for r in runs]),
+        RECALL_SEARCH_AT_K: recall(golds, [r.hit_ids[:TOP_K] for r in runs]),
         RECALL_SEARCH_AT_MAX: recall(golds, [r.hit_ids[:MAX_CHUNKS] for r in runs]),
         AVERAGE_CHUNKS: fmean(len(r.chunks) for r in runs),
         AVERAGE_HITS: fmean(len(r.hit_ids) for r in runs),
@@ -135,6 +137,7 @@ def build_report(
         _header(all_runs, deployment, run_at, tag),
         _metrics_section(all_runs, baseline),
         _cases_section(all_runs),
+        _missing_section(all_runs),
         _details_section(all_runs),
     ]
     return "\n\n".join(sections)
@@ -176,9 +179,9 @@ def _metrics_section(
         )
     lines += [
         "",
-        f"Search hits only: everything the queries returned ({MAX_CHUNKS} hits per query, one"
-        " query per matched rule), including chunks that a rule had already added. Several"
-        f" queries return more than {MAX_CHUNKS} hits, so compare the @{MAX_CHUNKS} row with the"
+        f"Search alone: what the queries returned ({MAX_CHUNKS} hits per query, one query per"
+        " matched rule), including chunks that a rule had already added. Several queries return"
+        f" more than {MAX_CHUNKS} hits, so compare the @{TOP_K} and @{MAX_CHUNKS} rows with the"
         " baseline below.",
         "",
         "## Baseline search (as in eval-v0c)",
@@ -197,25 +200,38 @@ def _cases_section(all_runs: Sequence[Sequence[RetrievalRun]]) -> str:
     lines = [
         "## Per case",
         "",
-        f"| id | {RECALL_AT_K} | all chunks | search only | chunks | missed (runs) |",
-        "|---" * 6 + "|",
+        f"| id | {RECALL_AT_K} | all chunks | search alone (raw) | chunks |",
+        "|---" * 5 + "|",
     ]
     for case_runs in zip(*all_runs, strict=True):
         means = [fmean(compute_metrics([r])[name] for r in case_runs) for name in _CASE_METRICS]
         cells = " | ".join(f"{value:.2f}" for value in means)
-        lines.append(f"| {case_runs[0].gold.id} | {cells} | {_missed(case_runs)} |")
+        lines.append(f"| {case_runs[0].gold.id} | {cells} |")
     return "\n".join(lines)
 
 
 _CASE_METRICS = (RECALL_AT_K, RECALL_ALL, RECALL_SEARCH, AVERAGE_CHUNKS)
 
 
-def _missed(case_runs: Sequence[RetrievalRun]) -> str:
-    """Expected chunks that were not retrieved, with the number of runs that missed them."""
-    expected = case_runs[0].gold.expected_articles
-    counts = {i: sum(i not in r.ids for r in case_runs) for i in expected}
-    missed = [f"{chunk_id} ({count})" for chunk_id, count in counts.items() if count]
-    return ", ".join(missed) or "-"
+def _missing_section(all_runs: Sequence[Sequence[RetrievalRun]]) -> str:
+    """List every case with an expected article that was not retrieved, or only after 8."""
+    n_runs = len(all_runs)
+    rows = []
+    for case_runs in zip(*all_runs, strict=True):
+        for chunk_id in case_runs[0].gold.expected_articles:
+            missing = sum(chunk_id not in r.ids for r in case_runs)
+            late = sum(chunk_id in r.ids[TOP_K:] for r in case_runs)
+            if missing or late:
+                case_id = case_runs[0].gold.id
+                rows.append(f"| {case_id} | {chunk_id} | {missing}/{n_runs} | {late}/{n_runs} |")
+    lines = ["## Missing expected articles", ""]
+    if not rows:
+        return "\n".join([*lines, f"None: every expected article is in the first {TOP_K} chunks."])
+    lines += [
+        f"| id | expected article | not retrieved (runs) | retrieved after the first {TOP_K} |",
+        "|---" * 4 + "|",
+    ]
+    return "\n".join(lines + rows)
 
 
 def _details_section(all_runs: Sequence[Sequence[RetrievalRun]]) -> str:
