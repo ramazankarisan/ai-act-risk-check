@@ -232,6 +232,22 @@ def test_a_minimal_case_without_a_rule_cites_the_default_provision() -> None:
     assert result.matches == []
     assert (result.risk_class, result.needs_review) == (RiskClass.MINIMAL, False)
     assert result.citations == ["art-95-1"]
+    assert result.default_citations == []  # the judge cited it
+
+
+def test_a_minimal_case_without_a_citation_gets_the_default_one() -> None:
+    result = run(make_facts(), verdict("other", "none"))
+
+    assert result.risk_class == RiskClass.MINIMAL
+    assert result.citations == result.default_citations == ["art-95-1"]
+
+
+def test_only_minimal_cases_get_the_default_citation() -> None:
+    result = run(
+        EMOTION_FACTS, verdict("emotions", "prohibited", "art-5-1-f"), verdict("other", "none")
+    )
+
+    assert (result.citations, result.default_citations) == (["art-5-1-f"], [])
 
 
 def test_an_invented_citation_sends_the_case_to_a_human() -> None:

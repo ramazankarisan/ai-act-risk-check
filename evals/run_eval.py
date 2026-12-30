@@ -60,9 +60,15 @@ LATENCY_NOTE = (
     " guide and not a fair comparison between evals."
 )
 
+DEFAULT_NOTE = (
+    "Default citations: the code, not the judge, cites art-95-1 for every minimal answer of"
+    " pipeline v1. Citation precision and citation recall include them."
+)
+
 # Metrics where a higher value is not better, so "worst run" needs its own rule.
 SILENT_MISS_RATE = "silent miss rate (lower is better)"
 REVIEW_RATE = "review rate"
+RECALL_WITHOUT_DEFAULT = "citation recall without default citations"
 
 # Estimated list prices in USD per 1 million tokens: (input, output).
 # Keys are model id prefixes, matched against the model id the provider reports.
@@ -133,6 +139,16 @@ def compute_metrics(runs: Sequence[CaseRun]) -> dict[str, float]:
     """Score one run over the golden set with the eval metrics."""
     preds = [r.prediction for r in runs]
     golds = [r.gold for r in runs]
+    judged = [
+        pred.model_copy(
+            update={
+                "cited_articles": [
+                    i for i in pred.cited_articles if i not in r.outcome.default_citations
+                ]
+            }
+        )
+        for r, pred in zip(runs, preds, strict=True)
+    ]
     first_k = [
         pred.model_copy(update={"retrieved_articles": pred.retrieved_articles[:TOP_K]})
         for pred in preds
@@ -143,6 +159,7 @@ def compute_metrics(runs: Sequence[CaseRun]) -> dict[str, float]:
         "class accuracy (all cases)": class_accuracy(preds, golds, exclude_unclear=False),
         "citation precision": citation_precision(preds, golds),
         "citation recall": citation_recall(preds, golds),
+        RECALL_WITHOUT_DEFAULT: citation_recall(judged, golds),
         "flag recall": flag_recall(preds, golds),
         REVIEW_RATE: review_rate(preds, golds),
         f"retrieval recall@{TOP_K}": retrieval_recall(first_k, golds),
@@ -282,6 +299,8 @@ def _metrics_section(all_runs: Sequence[Sequence[CaseRun]]) -> str:
         "",
         f"Review rate should be close to {ideal_rate:.2f} (share of cases that need review);"
         " read it together with flag recall. Its worst run is the one furthest from that value.",
+        "",
+        DEFAULT_NOTE,
     ]
     return "\n".join(lines)
 
@@ -413,7 +432,7 @@ def _answers_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
             flag = ", flagged" if pred.flagged else ""
             lines.append(
                 f"- **Run {number}: {pred.predicted_class}{flag}**, cited"
-                f" {_ids(pred.cited_articles)}. {reasoning}"
+                f" {_cited(r)}. {reasoning}"
                 f" ({case_latency(r):,.0f} ms, {tokens:,} tokens)"
             )
         lines.append("")
@@ -428,6 +447,12 @@ def _yes_no(value: bool) -> str:
 def _ids(ids: Sequence[str]) -> str:
     """Render chunk ids as a comma-separated list, or a dash if empty."""
     return ", ".join(ids) if ids else "-"
+
+
+def _cited(r: CaseRun) -> str:
+    """Render the citations of one answer; the ones the code added are marked as default."""
+    added = r.outcome.default_citations
+    return _ids([f"{i} (default)" if i in added else i for i in r.prediction.cited_articles])
 
 
 def make_llm(provider: str) -> tuple[LLMClient, str]:

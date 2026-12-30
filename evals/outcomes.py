@@ -14,7 +14,13 @@ from ai_act_check.baseline import classify
 from ai_act_check.corpus import load_corpus
 from ai_act_check.extractor import LLMExtractor
 from ai_act_check.judge import PROMPT_VERSION
-from ai_act_check.pipeline import Nodes, PipelineResult, build_pipeline, run_pipeline
+from ai_act_check.pipeline import (
+    Nodes,
+    PipelineResult,
+    build_pipeline,
+    default_citations,
+    run_pipeline,
+)
 from ai_act_check.ports import LLMClient, Retriever, Usage
 from ai_act_check.verdicts import OTHER, Verdict, combine_verdicts
 from evals.criteria import load_criteria
@@ -39,6 +45,7 @@ class Outcome(BaseModel):
     usages: list[Usage]  # one per LLM call
     stats: PipelineStats | None = None  # only for pipeline v1
     verdicts: list[Verdict] = Field(default_factory=list)  # all of them; only for pipeline v1
+    default_citations: list[str] = Field(default_factory=list)  # cited by the code, not the judge
 
 
 type Classifier = Callable[[GoldenCase], Outcome]
@@ -119,6 +126,7 @@ def pipeline_outcome(case_id: str, result: PipelineResult, usages: list[Usage]) 
         or "No verdict has a class.",
         usages=usages,
         verdicts=verification.verdicts,
+        default_citations=result.default_citations,
         stats=PipelineStats(
             removed_citations=sum(len(ids) for ids in verification.removed_citations.values()),
             missing_verdicts=len(verification.missing_verdicts),
@@ -127,6 +135,18 @@ def pipeline_outcome(case_id: str, result: PipelineResult, usages: list[Usage]) 
             other_caused_review=result.needs_review and not without_other.needs_review,
         ),
     )
+
+
+def with_default_citations(outcome: Outcome) -> Outcome:
+    """Add the default citation to a saved outcome of pipeline v1 from before it existed."""
+    prediction = outcome.prediction
+    if outcome.stats is None:  # pipeline v0 has no default citation
+        return outcome
+    added = default_citations(prediction.predicted_class, prediction.cited_articles)
+    if not added:
+        return outcome
+    cited = prediction.model_copy(update={"cited_articles": prediction.cited_articles + added})
+    return outcome.model_copy(update={"prediction": cited, "default_citations": added})
 
 
 class OutcomeStore:
