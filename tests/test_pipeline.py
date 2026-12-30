@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 from fakes import ScriptedLLM
-from langsmith.utils import tracing_is_enabled
+from langsmith import utils as langsmith_utils
 from test_rules import make_criterion
 from test_targeted_retrieval import FakeRetriever, make_chunk, make_facts
 
@@ -158,15 +158,31 @@ def test_the_graph_asks_each_llm_step_once(decide_prohibited: list[Sequence[Verd
     assert len(llm.calls) == 1
 
 
-def test_no_trace_is_sent_to_an_outside_service(
-    monkeypatch: pytest.MonkeyPatch, decide_prohibited: list[Sequence[Verdict]]
+def test_langsmith_tracing_is_off_even_if_the_environment_turns_it_on(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name in ["LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGSMITH_TRACING_V2"]:
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(langsmith_utils, "get_env_var", lambda name, *args, **kwargs: "true")
+    assert langsmith_utils.tracing_is_enabled()  # the setting is really on outside the pipeline
+    seen: list[object] = []
 
+    def stand_in(verdicts: Sequence[Verdict]) -> Decision:
+        seen.append(langsmith_utils.tracing_is_enabled())
+        return Decision(risk_class=RiskClass.MINIMAL, needs_review=False, caused_by=[])
+
+    monkeypatch.setattr(pipeline, "combine_verdicts", stand_in)
     run(EMOTION_FACTS, verdict("other", "none"))
 
-    assert not tracing_is_enabled()
+    assert seen == [False]
+
+
+def test_two_unclear_verdicts_of_one_group_are_named_once() -> None:
+    unclear = verdict("emotions", "unclear", "art-5-1-f", could_be=PossibleClass.PROHIBITED)
+    contradiction = verdict("emotions", "none", "hit-1")
+
+    result = run(EMOTION_FACTS, unclear, unclear, contradiction, verdict("other", "none"))
+
+    assert result.caused_by == ["emotions"]
+    assert result.citations == ["art-5-1-f"]
 
 
 # --- final citations ----------------------------------------------------------------------

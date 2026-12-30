@@ -19,6 +19,7 @@ class Verification(BaseModel):
     removed_citations: dict[str, list[str]]  # criterion id -> ids that were not in the prompt
     missing_verdicts: list[str]  # groups without a verdict
     missing_could_be: list[str]  # groups with an unclear verdict that does not say could_be
+    double_verdicts: list[str]  # groups with more than one verdict; all of them are kept
     unknown_groups: list[str]  # ids in the answer that are not a group; their verdicts are dropped
 
 
@@ -56,6 +57,7 @@ def verify_verdicts(verdicts: Sequence[Verdict], groups: Sequence[JudgeGroup]) -
         removed_citations=removed,
         missing_verdicts=missing,
         missing_could_be=no_could_be,
+        double_verdicts=[i for i in group_ids if [v.criterion_id for v in verdicts].count(i) > 1],
         unknown_groups=[v.criterion_id for v in verdicts if v.criterion_id not in group_ids],
     )
 
