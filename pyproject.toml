@@ -12,6 +12,7 @@ dependencies = [
     "beautifulsoup4>=4.15.0",
     "fastapi>=0.163.1",
     "langgraph>=1.3.6",
+    "langsmith>=0.18.4",
     "lxml>=6.1.3",
     "openai>=3.55.1",
     "pydantic>=2.14.3",
