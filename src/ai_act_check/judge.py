@@ -25,9 +25,25 @@ Judge every group on its own provisions:
   Article 6(3) applies.
 - transparency: a duty under Article 50 applies.
 - none: the provisions do not apply to this use case.
-- unclear: the use case does not state a fact that decides between two of these classes.
+- unclear: a fact that decides the class is missing, or the stated facts point to different
+  classes.
 If several classes apply in one group, choose the most severe: prohibited, then high_risk, then
 transparency.
+
+Conditions that the use case does not state word for word:
+- A condition counts as fulfilled if it follows from a normal reading of the use case.
+- Do not answer unclear only because a small detail is not stated.
+
+Exceptions in any provision:
+- If no stated fact and no claim points to an exception, it does not apply. This is not a
+  missing fact.
+
+Exceptions to a ban in Article 5, if the other conditions of the ban are fulfilled:
+- Stated facts prove the exception: it applies, and the practice is not prohibited.
+- Only the provider's or deployer's own claim supports the exception: the verdict is unclear and
+  could_be is prohibited, even if a less severe class applies in the same group. A claim is what
+  they say about the purpose or benefit of the system. A fact is what the system does and how it
+  is used. A normal reading is not enough to turn a claim into a proven exception.
 
 The group "{OTHER}" is different. Its provisions were not chosen by a rule but mostly found by a
 search, so they may not fit, and the list can be empty. Its question is: do the search hits or
