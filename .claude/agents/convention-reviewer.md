@@ -34,9 +34,10 @@ Read the full changed files when the diff alone lacks context.
    `anthropic`, other cloud SDKs). Those live only in adapter modules that implement a Protocol.
 2. **Protocol boundaries**: cloud access goes through `LLMClient`, `Retriever` or `Extractor`
    (`typing.Protocol`). Core code depends on the Protocol, never on a concrete adapter.
-3. **Maintainer-reviewed areas**: the rules node (`src/ai_act_check/rules.py`) and the metric
-   bodies in `evals/metrics.py` may be generated. Flag as MAJOR any change to the docstring of
-   `match_criteria` or of an existing metric (the spec).
+3. **Maintainer-reviewed areas**: the rules node (`src/ai_act_check/rules.py`),
+   `combine_verdicts` (`src/ai_act_check/verdicts.py`) and the metric bodies in
+   `evals/metrics.py` may be generated. Flag as MAJOR any change to the docstring of
+   `match_criteria`, `combine_verdicts` or an existing metric (the spec).
 
    Golden cases may be drafted by Claude. Flag as BLOCKER a generated case that is not
    `review_status: draft`, has no `source`, or changes a case that is `accepted` or `changed`.
