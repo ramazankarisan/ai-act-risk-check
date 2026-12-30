@@ -16,8 +16,8 @@ from ai_act_check.rules import CriterionMatch, MatchStatus
 
 MAX_CHUNKS = 12
 
-# The facts that describe the system in free text. The other facts already chose the rules.
-KEY_FACTS = ("purpose", "users", "affected_persons", "data_types")
+# Facts in free text that are part of every query of a matched rule.
+KEY_FACTS = ("purpose", "affected_persons", "data_types")
 
 
 class ChunkOrigin(StrEnum):
@@ -35,13 +35,21 @@ class RetrievedChunk:
     origin: ChunkOrigin
 
 
+@dataclass(frozen=True)
+class RetrievalResult:
+    """The chunks to pass on, and everything the search returned (only for measuring)."""
+
+    chunks: list[RetrievedChunk]
+    raw_hits: list[Chunk]  # before duplicates and rule chunks are removed
+
+
 def retrieve(
     description: str,
     facts: ExtractedFacts,
     matches: Sequence[CriterionMatch],
     chunks_by_id: Mapping[str, Chunk],
     retriever: Retriever,
-) -> list[RetrievedChunk]:
+) -> RetrievalResult:
     """Return the chunks of the matched rules, then search hits, without duplicates.
 
     Order: chunks of triggered rules, chunks of possible rules, search hits. Rule chunks are
@@ -55,15 +63,14 @@ def retrieve(
         for match in ordered
         for chunk_id in match.check_chunks
     }
-    if len(found) >= MAX_CHUNKS:
-        return list(found.values())
-
-    for chunk in search_hits(build_queries(description, facts, ordered, chunks_by_id), retriever):
-        if len(found) == MAX_CHUNKS:
+    raw_hits = search_hits(build_queries(description, facts, ordered), retriever)
+    for chunk in raw_hits:
+        if len(found) >= MAX_CHUNKS:
             break
-        # setdefault adds the chunk only if its id is not there yet.
+        # setdefault adds the chunk only if its id is not there yet, so a hit that is already
+        # a rule chunk uses up no place.
         found.setdefault(chunk.chunk_id, RetrievedChunk(chunk, ChunkOrigin.SEARCH))
-    return list(found.values())
+    return RetrievalResult(list(found.values()), raw_hits)
 
 
 def triggered_first(matches: Sequence[CriterionMatch]) -> list[CriterionMatch]:
@@ -72,26 +79,22 @@ def triggered_first(matches: Sequence[CriterionMatch]) -> list[CriterionMatch]:
 
 
 def build_queries(
-    description: str,
-    facts: ExtractedFacts,
-    matches: Sequence[CriterionMatch],
-    chunks_by_id: Mapping[str, Chunk],
+    description: str, facts: ExtractedFacts, matches: Sequence[CriterionMatch]
 ) -> list[str]:
     """Return one query per match, or the whole description if there is no match.
 
-    A query is the rule text plus the key facts. The rule text is the text of the first chunk
-    of the rule, because every rule lists the provision it exists for first.
+    A query is the search phrase of the rule plus the key facts.
     """
     if not matches:
         return [description]
     key_facts = key_facts_text(facts)
-    return [f"{chunks_by_id[match.check_chunks[0]].text} {key_facts}".strip() for match in matches]
+    return [f"{match.search_phrase} {key_facts}".strip() for match in matches]
 
 
 def key_facts_text(facts: ExtractedFacts) -> str:
-    """Join the values of the key facts, without unknown ones and ones without evidence."""
-    key_facts = [getattr(facts, name) for name in KEY_FACTS]
-    return " ".join(f.value for f in key_facts if f.value != UNKNOWN and f.confidence > 0)
+    """Join the values of the key facts, without unknown ones."""
+    values = [getattr(facts, name).value for name in KEY_FACTS]
+    return " ".join(value for value in values if value != UNKNOWN)
 
 
 def search_hits(queries: Sequence[str], retriever: Retriever) -> list[Chunk]:

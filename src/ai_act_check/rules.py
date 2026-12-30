@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ai_act_check.facts import UNKNOWN, ExtractedFacts
 
+type ReviewStatus = Literal["draft", "accepted", "changed"]
+
 
 class Criterion(BaseModel):
     """One row of the criteria map: which chunks to check if its conditions match."""
@@ -19,9 +21,11 @@ class Criterion(BaseModel):
     id: str
     when: dict[str, str] = Field(min_length=1)  # field of ExtractedFacts -> value
     main: str  # the condition in `when` that carries the row
+    search_phrase: str = Field(min_length=1)  # wording of the law, used as a search query
+    search_phrase_status: ReviewStatus
     check_chunks: list[str] = Field(min_length=1)  # corpus chunk ids
     source: str = Field(min_length=1)
-    review_status: Literal["draft", "accepted", "changed"]
+    review_status: ReviewStatus
 
     @model_validator(mode="after")
     def _main_is_a_condition(self) -> Self:
@@ -43,6 +47,7 @@ class CriterionMatch(BaseModel):
 
     criterion_id: str
     status: MatchStatus
+    search_phrase: str
     check_chunks: list[str]
 
 
@@ -121,6 +126,7 @@ def match_criteria(facts: ExtractedFacts, criteria: list[Criterion]) -> list[Cri
                 CriterionMatch(
                     criterion_id=criterion.id,
                     status=status,
+                    search_phrase=criterion.search_phrase,
                     check_chunks=criterion.check_chunks,
                 )
             )
