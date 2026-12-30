@@ -117,7 +117,8 @@ def test_system_prompt_accepts_conditions_from_a_normal_reading() -> None:
 
 
 @pytest.mark.parametrize(
-    ("version", "fingerprint"), [("v1", "35696ac8ad0a"), ("v1.1", "e111ae695697")]
+    ("version", "fingerprint"),
+    [("v1", "35696ac8ad0a"), ("v1.1", "e111ae695697"), ("v1.2", "838483150fe4")],
 )
 def test_a_prompt_version_never_changes(version: str, fingerprint: str) -> None:
     """Evals name their prompt version. For another text, add a new version."""
@@ -130,3 +131,12 @@ def test_judge_uses_the_chosen_prompt_version() -> None:
     judge("A tool for HR.", build_groups(make_retrieval()), llm, prompt_version="v1")
 
     assert llm.calls[0][0] == SYSTEM_PROMPTS["v1"] != SYSTEM_PROMPT
+
+
+def test_v1_2_is_v1_1_plus_one_rule() -> None:
+    old, new = SYSTEM_PROMPTS["v1.1"].splitlines(), SYSTEM_PROMPTS["v1.2"].splitlines()
+    rule = "- If stated facts speak both for and against an exception, the verdict is unclear."
+
+    new.remove(rule)
+
+    assert new == old
