@@ -190,8 +190,9 @@ def _metrics_section(
         "",
         "- **Not a held-out result.** The criteria map, the extractor prompt and the default chunk"
         " were adjusted on these golden cases. New cases can score lower.",
-        "- **Recall does not punish extra chunks.** A rule that matches by mistake costs nothing"
-        " here.",
+        "- **Recall does not count extra chunks as errors.** A wrong match lowers it only if it"
+        f" pushes an expected chunk past the first {TOP_K}, or if it is triggered and so removes"
+        " the default chunk.",
         f"- **Search alone** is what the queries returned: {MAX_CHUNKS} hits per query, one query"
         " per matched rule, or the whole description if no rule matched. It includes chunks that"
         f" a rule had already added. Several queries return more than {MAX_CHUNKS} hits, so"
