@@ -32,8 +32,11 @@ def load_runs(path: Path, cases: Sequence[GoldenCase]) -> list[list[CaseRun]]:
 
 
 def prompt_version(setup: Mapping[str, str]) -> str:
-    """Return the prompt version of a saved eval. Old files do not have one."""
-    return setup.get("prompt", "not saved")
+    """Return the prompt version of a saved eval.
+
+    Files from before it was saved are from the last prompt of their pipeline at that time.
+    """
+    return setup.get("prompt") or {"v0": "v0c", "v1": "v1"}[setup["pipeline"]]
 
 
 def best_value(metric: str, values: Sequence[float], ideal_rate: float) -> float:
@@ -189,6 +192,9 @@ def _cost_section(
 def _wrong_answers_section(runs: Sequence[Sequence[CaseRun]], name: str) -> str:
     """Every answer with a wrong class, by case, with the judge's reasons."""
     lines = [f"## Wrong answers of {name}"]
+    if not any(r.outcome.verdicts for run in runs for r in run):
+        lines += ["", "Only the reasons behind the final class were saved for this eval."]
+    n_header = len(lines)
     for case_runs in zip(*runs, strict=True):
         gold = case_runs[0].gold
         wrong = [
@@ -198,7 +204,7 @@ def _wrong_answers_section(runs: Sequence[Sequence[CaseRun]], name: str) -> str:
         ]
         if wrong:
             lines += ["", f"### {gold.id}: expected {gold.expected_class}", "", *wrong]
-    return "\n".join(lines if len(lines) > 1 else [*lines, "", "None."])
+    return "\n".join(lines if len(lines) > n_header else [*lines, "", "None."])
 
 
 def _wrong_answer(number: int, r: CaseRun) -> str:

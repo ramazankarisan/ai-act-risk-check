@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 from fakes import ScriptedLLM
 from test_pipeline import EMOTION_FACTS, FakeExtractor, verdict
+from test_rules import make_facts
 from test_run_eval import CASES, make_answer
 from test_targeted_retrieval import FakeRetriever, make_chunk
 
-from ai_act_check.judge import JudgeAnswer
+from ai_act_check.judge import SYSTEM_PROMPTS, JudgeAnswer
 from ai_act_check.pipeline import Nodes, PipelineResult, build_pipeline, run_pipeline
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion
@@ -119,6 +120,16 @@ def test_pipeline_classifier_records_the_usage_of_both_llm_calls() -> None:
     assert len(outcome.usages) == 2
     assert outcome.prediction.case_id == "c1"
     assert outcome.stats is not None
+
+
+def test_pipeline_classifier_uses_the_prompt_version_and_marks_the_default_citation() -> None:
+    llm = ScriptedLLM(make_facts(), JudgeAnswer(verdicts=[verdict("other", "none")]))
+
+    outcome = pipeline_classifier(llm, FakeRetriever({}), prompt_version="v1")(CASES[0])
+
+    assert llm.calls[1][0] == SYSTEM_PROMPTS["v1"]
+    assert outcome.prediction.predicted_class == RiskClass.MINIMAL
+    assert outcome.prediction.cited_articles == outcome.default_citations == ["art-95-1"]
 
 
 # --- saving and continuing ----------------------------------------------------------------
