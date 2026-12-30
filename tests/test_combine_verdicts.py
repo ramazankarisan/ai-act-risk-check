@@ -105,3 +105,7 @@ def test_caused_by_lists_only_the_verdicts_that_could_be_more_severe() -> None:
     ]
 
     assert combine_verdicts(verdicts) == decision("unclear", "second", "first")
+
+
+def test_could_be_counts_only_for_an_unclear_verdict() -> None:
+    assert combine_verdicts([verdict("a", "none", PROHIBITED)]) == decision("minimal")
