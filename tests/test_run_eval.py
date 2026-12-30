@@ -9,10 +9,11 @@ from pydantic import BaseModel
 
 from ai_act_check.baseline import BaselineAnswer
 from ai_act_check.corpus import Chunk
-from ai_act_check.ports import Usage
+from ai_act_check.ports import LLMClient, Retriever, Usage
 from ai_act_check.risk import RiskClass
 from evals import run_eval
-from evals.schema import GoldenCase, ReviewStatus
+from evals.outcomes import Outcome, PipelineStats, baseline_classifier
+from evals.schema import GoldenCase, Prediction, ReviewStatus
 
 
 def make_chunk(chunk_id: str) -> Chunk:
@@ -115,14 +116,28 @@ CASES = [
 ]
 
 
+def run_once(
+    cases: list[GoldenCase], llm: LLMClient, retriever: Retriever, top_k: int = 8
+) -> list[run_eval.CaseRun]:
+    """Run the baseline once over the cases."""
+    return run_eval.run_many(cases, baseline_classifier(llm, retriever, top_k), n_runs=1)[0]
+
+
+def run_baseline(
+    cases: list[GoldenCase], llm: LLMClient, retriever: Retriever, n_runs: int
+) -> list[list[run_eval.CaseRun]]:
+    """Run the baseline `n_runs` times over the cases."""
+    return run_eval.run_many(cases, baseline_classifier(llm, retriever), n_runs)
+
+
 def test_run_returns_one_run_per_case_in_order() -> None:
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     assert [r.gold.id for r in runs] == ["c1", "c2", "c3"]
 
 
 def test_run_maps_answer_to_prediction() -> None:
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     first, second = runs[0].prediction, runs[1].prediction
     assert first.case_id == "c1"
@@ -135,15 +150,15 @@ def test_run_maps_answer_to_prediction() -> None:
 
 
 def test_run_maps_retrieved_ids_to_prediction() -> None:
-    runs = run_eval.run(CASES[:1], FakeLLM(), FakeRetriever())
+    runs = run_once(CASES[:1], FakeLLM(), FakeRetriever())
 
     assert runs[0].prediction.retrieved_articles == ["art-5-1-f", "art-6-2"]
 
 
-def test_run_stores_retrieved_ids_in_result() -> None:
-    runs = run_eval.run(CASES[:1], FakeLLM(), FakeRetriever(), top_k=1)
+def test_run_passes_top_k_to_the_search() -> None:
+    runs = run_once(CASES[:1], FakeLLM(), FakeRetriever(), top_k=1)
 
-    assert runs[0].result.retrieved_ids == ["art-5-1-f"]
+    assert runs[0].prediction.retrieved_articles == ["art-5-1-f"]
 
 
 @pytest.mark.parametrize(
@@ -190,7 +205,7 @@ def test_estimate_cost_unknown_model_is_none() -> None:
 
 
 def test_build_report_contains_metrics_model_and_case_rows() -> None:
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     report = run_eval.build_report(
         [runs], "foundry", "my-deployment", datetime(2026, 1, 2, tzinfo=UTC)
@@ -205,7 +220,7 @@ def test_build_report_contains_metrics_model_and_case_rows() -> None:
 
 
 def test_build_report_contains_new_metrics_and_columns() -> None:
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     report = run_eval.build_report([runs], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
 
@@ -216,7 +231,7 @@ def test_build_report_contains_new_metrics_and_columns() -> None:
 
 
 def test_build_report_uses_tag_in_title() -> None:
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     report = run_eval.build_report(
         [runs], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC), tag="v0b"
@@ -227,7 +242,7 @@ def test_build_report_uses_tag_in_title() -> None:
 
 def test_build_report_shows_na_cost_when_no_price(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run_eval, "PRICES_USD_PER_1M", {})
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     report = run_eval.build_report([runs], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
 
@@ -236,7 +251,7 @@ def test_build_report_shows_na_cost_when_no_price(monkeypatch: pytest.MonkeyPatc
 
 def test_build_report_shows_cost_when_price_configured(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(run_eval.PRICES_USD_PER_1M, "gpt-test", (1.0, 1.0))
-    runs = run_eval.run(CASES, FakeLLM(), FakeRetriever())
+    runs = run_once(CASES, FakeLLM(), FakeRetriever())
 
     report = run_eval.build_report([runs], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
 
@@ -300,7 +315,7 @@ def varying_runs() -> list[list[run_eval.CaseRun]]:
     right_c2 = make_answer(RiskClass.HIGH_RISK, ["art-6-2"], needs_review=True)
     wrong_c1 = make_answer(RiskClass.MINIMAL, ["art-6-2"], reasoning="Third answer.")
     llm = VaryingLLM([right_c1, right_c2, right_c1, right_c2, wrong_c1, right_c2])
-    return run_eval.run_many(TWO_CASES, llm, FakeRetriever(), n_runs=3)
+    return run_baseline(TWO_CASES, llm, FakeRetriever(), n_runs=3)
 
 
 def table_row(report: str, first_cell: str) -> list[str]:
@@ -327,7 +342,7 @@ def test_run_many_runs_every_case_in_every_run() -> None:
 
 def test_run_many_rejects_zero_runs() -> None:
     with pytest.raises(ValueError, match="at least 1"):
-        run_eval.run_many(TWO_CASES, FakeLLM(), FakeRetriever(), n_runs=0)
+        run_baseline(TWO_CASES, FakeLLM(), FakeRetriever(), n_runs=0)
 
 
 def test_report_shows_mean_worst_and_each_run_for_accuracy() -> None:
@@ -369,7 +384,7 @@ def test_agreement_counts_the_most_common_class() -> None:
 def test_agreement_is_one_when_every_run_differs() -> None:
     classes = [RiskClass.MINIMAL, RiskClass.UNCLEAR, RiskClass.HIGH_RISK]
     llm = VaryingLLM([make_answer(risk_class, []) for risk_class in classes])
-    all_runs = run_eval.run_many(CASES[:1], llm, FakeRetriever(), n_runs=3)
+    all_runs = run_baseline(CASES[:1], llm, FakeRetriever(), n_runs=3)
 
     assert run_eval.agreement([runs[0] for runs in all_runs]) == 1
 
@@ -377,7 +392,7 @@ def test_agreement_is_one_when_every_run_differs() -> None:
 def test_agreement_of_a_two_two_split_is_two() -> None:
     minimal, unclear = make_answer(RiskClass.MINIMAL, []), make_answer(RiskClass.UNCLEAR, [])
     llm = VaryingLLM([minimal, unclear, minimal, unclear])
-    all_runs = run_eval.run_many(CASES[:1], llm, FakeRetriever(), n_runs=4)
+    all_runs = run_baseline(CASES[:1], llm, FakeRetriever(), n_runs=4)
 
     assert run_eval.agreement([runs[0] for runs in all_runs]) == 2
 
@@ -404,7 +419,7 @@ def test_report_shows_mean_citation_scores_per_case() -> None:
 
 def test_report_marks_a_wrong_but_stable_case() -> None:
     llm = VaryingLLM([make_answer(RiskClass.MINIMAL, [])] * 3)
-    all_runs = run_eval.run_many(CASES[:1], llm, FakeRetriever(), n_runs=3)
+    all_runs = run_baseline(CASES[:1], llm, FakeRetriever(), n_runs=3)
 
     row = run_eval._stability_row([runs[0] for runs in all_runs]).split(" | ")
 
@@ -459,7 +474,7 @@ def test_main_requires_a_tag(capsys: pytest.CaptureFixture[str]) -> None:
 
 def report_for(answers: list[BaselineAnswer]) -> str:
     """Build a report from the given answers, in call order: c1 and c2 of run 1, then run 2."""
-    all_runs = run_eval.run_many(
+    all_runs = run_baseline(
         TWO_CASES, VaryingLLM(answers), FakeRetriever(), n_runs=len(answers) // 2
     )
     return run_eval.build_report(all_runs, "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
@@ -532,9 +547,7 @@ def test_report_latency_percentiles_cover_all_runs() -> None:
 
 def test_report_cost_adds_up_different_models(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run_eval, "PRICES_USD_PER_1M", {"cheap": (1.0, 1.0), "dear": (10.0, 10.0)})
-    all_runs = [
-        run_eval.run(TWO_CASES, FakeLLM(model), FakeRetriever()) for model in ("cheap", "dear")
-    ]
+    all_runs = [run_once(TWO_CASES, FakeLLM(model), FakeRetriever()) for model in ("cheap", "dear")]
 
     report = run_eval.build_report(all_runs, "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
 
@@ -547,3 +560,51 @@ def test_build_report_rejects_runs_with_different_cases() -> None:
 
     with pytest.raises(ValueError, match="shorter"):
         run_eval.build_report([full, partial], "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC))
+
+
+def test_recall_at_8_and_over_all_chunks_differ_if_more_chunks_were_read() -> None:
+    case = make_case("c1", "Text", RiskClass.MINIMAL, ["chunk-0", "chunk-9"], True)
+    prediction = Prediction(
+        case_id="c1",
+        predicted_class=RiskClass.MINIMAL,
+        flagged=False,
+        retrieved_articles=[f"chunk-{number}" for number in range(12)],
+    )
+    outcome = Outcome(prediction=prediction, reasoning="", usages=[])
+
+    metrics = run_eval.compute_metrics([run_eval.CaseRun(case, outcome)])
+
+    assert metrics["retrieval recall@8"] == 0.5
+    assert metrics["retrieval recall (all chunks)"] == 1.0
+
+
+def test_v1_report_counts_the_checks_per_run() -> None:
+    def case_run(removed: int, changed: bool) -> run_eval.CaseRun:
+        stats = PipelineStats(
+            removed_citations=removed,
+            missing_verdicts=0,
+            missing_could_be=1,
+            other_changed_class=changed,
+            other_caused_review=False,
+        )
+        prediction = Prediction(case_id="c2", predicted_class=RiskClass.MINIMAL, flagged=False)
+        usage = Usage(model="m", input_tokens=1, output_tokens=1, latency_ms=1)
+        return run_eval.CaseRun(
+            CASES[1], Outcome(prediction=prediction, reasoning="", usages=[usage] * 2, stats=stats)
+        )
+
+    all_runs = [[case_run(2, True)], [case_run(1, False)]]
+    report = run_eval.build_report(
+        all_runs, "foundry", "d", datetime(2026, 1, 2, tzinfo=UTC), "v1", "v1"
+    )
+
+    assert "# Eval v1: pipeline v1 on foundry" in report
+    assert table_row(report, "removed citations")[1:] == ["3", "2", "1"]
+    assert table_row(report, "missing could_be values")[1:] == ["2", "1", "1"]
+    assert table_row(report, "`other` alone changed the class")[1:] == ["1", "1", "0"]
+    assert table_row(report, "`other` alone caused a review")[1:] == ["0", "0", "0"]
+    assert "2 runs (4 LLM calls)" in report
+
+
+def test_v0_report_has_no_checks_section() -> None:
+    assert "Checks of the judge" not in varying_report()

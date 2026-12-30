@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from ai_act_check.ports import Usage
 
 ENDPOINT_ENV = "AZURE_AI_PROJECT_ENDPOINT"  # e.g. https://<resource>.services.ai.azure.com/api/projects/<project>
+MAX_RETRIES = 6  # with growing pauses; a rate limit must not stop a long eval
 DEPLOYMENT_ENV = "AZURE_AI_MODEL_DEPLOYMENT_NAME"  # name of the model deployment in the project
 
 
@@ -37,7 +38,7 @@ class FoundryLLMClient:
         from azure.identity import DefaultAzureCredential
 
         project = AIProjectClient(endpoint=endpoint, credential=DefaultAzureCredential())
-        return cls(project.get_openai_client(), deployment)
+        return cls(project.get_openai_client().with_options(max_retries=MAX_RETRIES), deployment)
 
     def complete_json[T: BaseModel](
         self, system: str, user: str, schema: type[T]

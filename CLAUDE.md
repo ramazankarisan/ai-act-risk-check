@@ -21,6 +21,8 @@ uv run python scripts/download_ai_act.py        # fetch both AI Act HTML version
 uv run python -m ai_act_check.corpus            # build data/corpus/ai_act_chunks.jsonl
 uv run python -m scripts.corpus_diff            # compare 2024 text with law in force -> reports/corpus-diff.md
 uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c  # eval baseline (needs az login)
+uv run --env-file .env python -m evals.run_eval --provider foundry --pipeline v1 --runs 10 --workers 2 --tag v1  # eval pipeline v1; --resume continues
+uv run python -m evals.compare v0c-10-foundry v1-foundry  # compare two saved evals -> reports/compare-*.md
 uv run --env-file .env python -m evals.run_retrieval --provider foundry --runs 3 --tag v1  # recall of rules + search, no judge
 uv run --env-file .env python -m scripts.show_extraction high_risk-001  # print the extracted facts of one golden case
 uv run --env-file .env python -m scripts.check_extraction  # prompt checks on the real model (not in CI)
@@ -85,8 +87,8 @@ Delegation rules:
 | `data/raw/` | Downloaded source HTML, committed byte-identical (whitespace hooks skip it) |
 | `data/corpus/` | Generated chunk files (`ai_act_chunks.jsonl`); rebuild with `python -m ai_act_check.corpus` |
 | `data/rules/` | `criteria_map.yaml`: facts -> chunk ids to check |
-| `evals/` | Golden set, `extraction_checks.yaml` (prompt checks, not golden cases), eval metrics and `run_eval.py` (runs every case N times, writes `reports/eval-<tag>-<provider>.md`) and `run_retrieval.py` (retrieval recall without the judge, writes `reports/retrieval-<tag>-<provider>.md`) |
-| `reports/` | Eval run outputs and baselines |
+| `evals/` | Golden set, `extraction_checks.yaml` (prompt checks, not golden cases), eval metrics, `run_eval.py` (runs every case N times with pipeline v0 or v1, writes `reports/eval-<tag>-<provider>.md`), `compare.py` (compares two evals) and `run_retrieval.py` (retrieval recall without the judge, writes `reports/retrieval-<tag>-<provider>.md`) |
+| `reports/` | Eval run outputs and baselines; `reports/raw/` has every saved outcome (not in git) |
 | `.github/workflows/` | CI (`ci.yml`) and dependency audit (`security.yml`) |
 | `.claude/` | Claude Code settings, deny rules and hooks |
 | `.claude/agents/` | Project subagents (see below) |

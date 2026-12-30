@@ -1,27 +1,29 @@
-"""Run the baseline several times on every golden case and write a Markdown eval report.
+"""Run a pipeline several times on every golden case and write a Markdown eval report.
 
 LLM answers vary between runs, so one run is not enough to compare two versions. The report
 shows the mean and the worst run of each metric, and how many runs agreed on each case.
 
 Usage (from the repo root, signed in with `az login`):
 
-    uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c
+    uv run --env-file .env python -m evals.run_eval --provider foundry --pipeline v1 --tag v1
 
-Writes reports/eval-<tag>-<provider>.md (3 runs by default).
+Writes reports/eval-<tag>-<provider>.md (3 runs by default). Every case is also saved in
+reports/raw/ as soon as it is done; `--resume` continues a stopped eval.
 """
 
 import argparse
 import math
+import subprocess
 from collections import Counter
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import fmean
 
-from ai_act_check.baseline import BaselineResult, classify
 from ai_act_check.corpus import CONSOLIDATED_CELEX_ID
-from ai_act_check.ports import LLMClient, Retriever
+from ai_act_check.ports import LLMClient
 from evals.metrics import (
     citation_precision,
     citation_recall,
@@ -31,10 +33,22 @@ from evals.metrics import (
     review_rate,
     silent_miss_rate,
 )
+from evals.outcomes import (
+    Classifier,
+    Outcome,
+    OutcomeStore,
+    baseline_classifier,
+    pipeline_classifier,
+)
 from evals.schema import GOLDEN_V0_PATH, GoldenCase, Prediction, load_golden
 
 REPORTS_DIR = Path(__file__).resolve().parent.parent / "reports"
 PROVIDERS = ["foundry"]
+# Pipeline name -> what the report calls it, and how it finds provisions.
+PIPELINES = {
+    "v0": ("baseline", "BM25 top 8"),
+    "v1": ("pipeline v1", "matched rules, then BM25 up to 12"),
+}
 TOP_K = 8
 DEFAULT_RUNS = 3
 
@@ -55,57 +69,55 @@ PRICES_USD_PER_1M: dict[str, tuple[float, float]] = {
 
 @dataclass(frozen=True)
 class CaseRun:
-    """One golden case, the baseline result for it, and the derived prediction."""
+    """One golden case with the outcome of one run."""
 
     gold: GoldenCase
-    result: BaselineResult
-    prediction: Prediction
+    outcome: Outcome
 
-
-def to_prediction(case_id: str, result: BaselineResult) -> Prediction:
-    """Map the baseline answer onto the eval's prediction shape."""
-    return Prediction(
-        case_id=case_id,
-        predicted_class=result.answer.risk_class,
-        cited_articles=result.answer.cited_chunk_ids,
-        flagged=result.answer.needs_review,
-        retrieved_articles=result.retrieved_ids,
-    )
-
-
-def run(
-    cases: Sequence[GoldenCase], llm: LLMClient, retriever: Retriever, top_k: int = TOP_K
-) -> list[CaseRun]:
-    """Classify every golden case with the baseline, one after another."""
-    runs = []
-    for gold in cases:
-        print(f"  {gold.id} ...", flush=True)
-        result = classify(gold.description, llm, retriever, top_k=top_k)
-        runs.append(CaseRun(gold, result, to_prediction(gold.id, result)))
-    return runs
+    @property
+    def prediction(self) -> Prediction:
+        """What the metrics compare with the golden case."""
+        return self.outcome.prediction
 
 
 def run_many(
     cases: Sequence[GoldenCase],
-    llm: LLMClient,
-    retriever: Retriever,
+    classifier: Classifier,
     n_runs: int,
-    top_k: int = TOP_K,
+    workers: int = 1,
+    store: OutcomeStore | None = None,
 ) -> list[list[CaseRun]]:
-    """Classify the whole golden set `n_runs` times; returns one list of case runs per run."""
+    """Classify the whole golden set `n_runs` times; returns one list of case runs per run.
+
+    With a `store`, cases that it already has are skipped and new ones are saved at once.
+    """
     if n_runs < 1:
         raise ValueError(f"n_runs must be at least 1, got {n_runs}")
-    all_runs = []
-    for number in range(1, n_runs + 1):
-        print(f"Run {number}/{n_runs}", flush=True)
-        all_runs.append(run(cases, llm, retriever, top_k=top_k))
-    return all_runs
+    outcomes = dict(store.done) if store else {}
+    jobs = [(number, gold) for number in range(1, n_runs + 1) for gold in cases]
+    todo = [(number, gold) for number, gold in jobs if (number, gold.id) not in outcomes]
+    with ThreadPoolExecutor(workers) as pool:
+        # map() returns the results in the order of `todo`.
+        results = pool.map(lambda job: classifier(job[1]), todo)
+        for (number, gold), outcome in zip(todo, results, strict=True):
+            print(f"  run {number}/{n_runs} {gold.id}: {outcome.prediction.predicted_class}")
+            outcomes[number, gold.id] = outcome
+            if store:
+                store.add(number, outcome)
+    return [
+        [CaseRun(gold, outcomes[number, gold.id]) for gold in cases]
+        for number in range(1, n_runs + 1)
+    ]
 
 
 def compute_metrics(runs: Sequence[CaseRun]) -> dict[str, float]:
     """Score one run over the golden set with the eval metrics."""
     preds = [r.prediction for r in runs]
     golds = [r.gold for r in runs]
+    first_k = [
+        pred.model_copy(update={"retrieved_articles": pred.retrieved_articles[:TOP_K]})
+        for pred in preds
+    ]
     return {
         SILENT_MISS_RATE: silent_miss_rate(preds, golds),
         "class accuracy (definite cases)": class_accuracy(preds, golds),
@@ -114,7 +126,8 @@ def compute_metrics(runs: Sequence[CaseRun]) -> dict[str, float]:
         "citation recall": citation_recall(preds, golds),
         "flag recall": flag_recall(preds, golds),
         REVIEW_RATE: review_rate(preds, golds),
-        f"retrieval recall@{TOP_K}": retrieval_recall(preds, golds),
+        f"retrieval recall@{TOP_K}": retrieval_recall(first_k, golds),
+        "retrieval recall (all chunks)": retrieval_recall(preds, golds),
     }
 
 
@@ -175,6 +188,7 @@ def build_report(
     deployment: str,
     run_at: datetime,
     tag: str = "v0",
+    pipeline: str = "v0",
 ) -> str:
     """Render the Markdown report: run info, metrics, stability, cost, and every answer."""
     if not all_runs or not all_runs[0]:
@@ -182,8 +196,9 @@ def build_report(
     # zip(*...) regroups the results: from one list per run to one tuple per case.
     by_case = list(zip(*all_runs, strict=True))
     sections = [
-        _header(all_runs, provider, deployment, run_at, tag),
+        _header(all_runs, provider, deployment, run_at, tag, pipeline),
         _metrics_section(all_runs),
+        *([_checks_section(all_runs)] if pipeline == "v1" else []),
         _stability_section(by_case),
         _cost_section(all_runs),
         _answers_section(by_case),
@@ -193,7 +208,7 @@ def build_report(
 
 def _models(runs: Sequence[CaseRun]) -> list[str]:
     """The distinct model ids the provider reported, sorted."""
-    return sorted({r.result.usage.model for r in runs})
+    return sorted({usage.model for r in runs for usage in r.outcome.usages})
 
 
 def _flatten(all_runs: Sequence[Sequence[CaseRun]]) -> list[CaseRun]:
@@ -207,18 +222,20 @@ def _header(
     deployment: str,
     run_at: datetime,
     tag: str,
+    pipeline: str,
 ) -> str:
     """Title and run information."""
+    name, retrieval = PIPELINES[pipeline]
     models = ", ".join(f"`{m}`" for m in _models(_flatten(all_runs)))
     return "\n".join(
         [
-            f"# Eval {tag}: baseline on {provider}",
+            f"# Eval {tag}: {name} on {provider}",
             "",
             f"- Run at: {run_at:%Y-%m-%d %H:%M} UTC",
             f"- Deployment: `{deployment}`",
             f"- Model id: {models}",
             f"- Corpus: `{CONSOLIDATED_CELEX_ID}`, recitals from the 2024 text",
-            f"- Golden set: {len(all_runs[0])} cases, retrieval: BM25 top {TOP_K}",
+            f"- Golden set: {len(all_runs[0])} cases, retrieval: {retrieval}",
             f"- Runs: {len(all_runs)}",
         ]
     )
@@ -244,6 +261,35 @@ def _metrics_section(all_runs: Sequence[Sequence[CaseRun]]) -> str:
         f"Review rate should be close to {ideal_rate:.2f} (share of cases that need review);"
         " read it together with flag recall. Its worst run is the one furthest from that value.",
     ]
+    return "\n".join(lines)
+
+
+def _checks_section(all_runs: Sequence[Sequence[CaseRun]]) -> str:
+    """Per run: what the code corrected, and what the group `other` changed on its own."""
+    per_run = [[r.outcome.stats for r in runs if r.outcome.stats] for runs in all_runs]
+    rows = {
+        "removed citations": [sum(s.removed_citations for s in run) for run in per_run],
+        "missing verdicts": [sum(s.missing_verdicts for s in run) for run in per_run],
+        "missing could_be values": [sum(s.missing_could_be for s in run) for run in per_run],
+        "`other` alone changed the class": [
+            sum(s.other_changed_class for s in run) for run in per_run
+        ],
+        "`other` alone caused a review": [
+            sum(s.other_caused_review for s in run) for run in per_run
+        ],
+    }
+    run_names = " | ".join(f"run {number}" for number in range(1, len(all_runs) + 1))
+    lines = [
+        "## Checks of the judge's answers",
+        "",
+        "Counts per run. The last two rows count cases: the verdicts are combined again without"
+        " the group `other`, and the results are compared.",
+        "",
+        f"| check | total | {run_names} |",
+        "|---" * (len(all_runs) + 2) + "|",
+    ]
+    for name, counts in rows.items():
+        lines.append(f"| {name} | {sum(counts)} | " + " | ".join(map(str, counts)) + " |")
     return "\n".join(lines)
 
 
@@ -286,30 +332,37 @@ def _stability_row(case_runs: Sequence[CaseRun]) -> str:
     )
 
 
-def _call_cost(r: CaseRun) -> float:
-    """Estimated USD cost of one LLM call; 0.0 if its model has no price."""
-    usage = r.result.usage
-    return estimate_cost(usage.model, usage.input_tokens, usage.output_tokens) or 0.0
+def case_cost(r: CaseRun) -> float:
+    """Estimated USD cost of all LLM calls of one case; a model without a price counts as 0."""
+    costs = [estimate_cost(u.model, u.input_tokens, u.output_tokens) for u in r.outcome.usages]
+    return sum(cost or 0.0 for cost in costs)
+
+
+def case_latency(r: CaseRun) -> float:
+    """LLM time of one case in milliseconds: the calls run one after another."""
+    return sum(usage.latency_ms for usage in r.outcome.usages)
 
 
 def _cost_section(all_runs: Sequence[Sequence[CaseRun]]) -> str:
     """Token totals, estimated cost and latency percentiles over all runs."""
     runs = _flatten(all_runs)
-    input_tokens = sum(r.result.usage.input_tokens for r in runs)
-    output_tokens = sum(r.result.usage.output_tokens for r in runs)
-    latencies = [r.result.usage.latency_ms for r in runs]
+    usages = [usage for r in runs for usage in r.outcome.usages]
+    input_tokens = sum(usage.input_tokens for usage in usages)
+    output_tokens = sum(usage.output_tokens for usage in usages)
+    latencies = [case_latency(r) for r in runs]
     unpriced = [model for model in _models(runs) if price_for(model) is None]
     if unpriced:
         cost_text = per_run_text = f"n/a (no price configured for {', '.join(unpriced)})"
     else:
         # Priced per call, because the provider may report different model ids.
-        cost = sum(_call_cost(r) for r in runs)
+        cost = sum(case_cost(r) for r in runs)
         cost_text, per_run_text = f"${cost:.4f}", f"${cost / len(all_runs):.4f}"
     return "\n".join(
         [
             "## Cost and latency",
             "",
-            f"Totals over all {len(all_runs)} runs ({len(runs)} LLM calls).",
+            f"Totals over all {len(all_runs)} runs ({len(usages)} LLM calls). Latency is the LLM"
+            " time per case.",
             "",
             "| item | value |",
             "|---|---|",
@@ -332,14 +385,14 @@ def _answers_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
         lines += [f"### {gold.id}", ""]
         lines += [f"Expected: {gold.expected_class}, {_ids(gold.expected_articles)}", ""]
         for number, r in enumerate(case_runs, start=1):
-            pred, usage = r.prediction, r.result.usage
-            tokens = usage.input_tokens + usage.output_tokens
-            reasoning = " ".join(r.result.answer.reasoning.split())  # keep it on one line
+            pred = r.prediction
+            tokens = sum(usage.input_tokens + usage.output_tokens for usage in r.outcome.usages)
+            reasoning = " ".join(r.outcome.reasoning.split())  # keep it on one line
             flag = ", flagged" if pred.flagged else ""
             lines.append(
                 f"- **Run {number}: {pred.predicted_class}{flag}**, cited"
                 f" {_ids(pred.cited_articles)}. {reasoning}"
-                f" ({usage.latency_ms:,.0f} ms, {tokens:,} tokens)"
+                f" ({case_latency(r):,.0f} ms, {tokens:,} tokens)"
             )
         lines.append("")
     return "\n".join(lines).rstrip()
@@ -366,27 +419,46 @@ def make_llm(provider: str) -> tuple[LLMClient, str]:
     raise ValueError(f"unknown provider {provider!r}; choose from {PROVIDERS}")
 
 
+def code_version() -> str:
+    """Return the current commit, marked as dirty if files are changed."""
+    command = ["git", "describe", "--always", "--dirty", "--abbrev=12"]
+    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Parse arguments, run the eval `--runs` times and write the report."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--provider", choices=PROVIDERS, required=True)
+    parser.add_argument("--pipeline", choices=list(PIPELINES), default="v0")
     parser.add_argument("--golden", type=Path, default=GOLDEN_V0_PATH)
     parser.add_argument("--runs", type=int, default=DEFAULT_RUNS, help="times to run every case")
+    parser.add_argument("--workers", type=int, default=1, help="cases to run at the same time")
+    parser.add_argument("--resume", action="store_true", help="continue a stopped eval")
     parser.add_argument("--tag", required=True, help="report name part, e.g. v0c")
     args = parser.parse_args(argv)
-    if args.runs < 1:
-        parser.error("--runs must be at least 1")
+    if args.runs < 1 or args.workers < 1:
+        parser.error("--runs and --workers must be at least 1")
 
     from ai_act_check.adapters.bm25_retriever import BM25Retriever
 
     cases = load_golden(args.golden)
     llm, deployment = make_llm(args.provider)
-    print(f"{len(cases)} cases x {args.runs} runs on {args.provider} ({deployment})")
-    all_runs = run_many(cases, llm, BM25Retriever.from_corpus(), args.runs)
+    name = f"{args.tag}-{args.provider}"
+    setup = {"pipeline": args.pipeline, "deployment": deployment, "code": code_version()}
+    try:
+        store = OutcomeStore(REPORTS_DIR / "raw" / f"{name}.jsonl", setup, args.resume)
+    except ValueError as error:
+        parser.error(str(error))
 
-    REPORTS_DIR.mkdir(exist_ok=True)
-    out = REPORTS_DIR / f"eval-{args.tag}-{args.provider}.md"
-    report = build_report(all_runs, args.provider, deployment, datetime.now(UTC), args.tag)
+    make_classifier = {"v0": baseline_classifier, "v1": pipeline_classifier}[args.pipeline]
+    classifier = make_classifier(llm, BM25Retriever.from_corpus())
+    print(f"{len(cases)} cases x {args.runs} runs of {args.pipeline} on {name} ({deployment})")
+    all_runs = run_many(cases, classifier, args.runs, args.workers, store)
+
+    out = REPORTS_DIR / f"eval-{name}.md"
+    report = build_report(
+        all_runs, args.provider, deployment, datetime.now(UTC), args.tag, args.pipeline
+    )
     out.write_text(report + "\n")
     print(f"Wrote {out}")
 
