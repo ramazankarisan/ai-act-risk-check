@@ -93,3 +93,20 @@ def test_system_prompt_says_how_to_choose_and_what_other_means() -> None:
 def test_system_prompt_explains_every_class() -> None:
     for risk_class in VerdictClass:
         assert f"- {risk_class}: " in SYSTEM_PROMPT
+
+
+def test_system_prompt_says_when_an_exception_applies() -> None:
+    prompt = " ".join(SYSTEM_PROMPT.split())
+
+    assert "no stated fact and no claim points to an exception, it does not apply" in prompt
+    assert "Stated facts prove the exception: it applies" in prompt
+    assert "own claim supports the exception: the verdict is unclear and could_be is" in prompt
+
+
+def test_system_prompt_accepts_conditions_from_a_normal_reading() -> None:
+    prompt = " ".join(SYSTEM_PROMPT.split())
+
+    assert "counts as fulfilled if it follows from a normal reading" in prompt
+    assert (
+        "- unclear: a fact that decides the class is missing, or the stated facts point" in prompt
+    )
