@@ -148,13 +148,14 @@ def test_every_matched_rule_gets_one_query_with_phrase_and_key_facts() -> None:
         purpose=("ranks CVs", 0.9),
         users=("recruiters", 0.9),  # not part of the query
         affected_persons=("applicants", 0.0),  # used even without evidence
+        data_types=("job histories", 0.9),
     )
 
     run([possible("p1", "p2"), triggered("t1", "t2")], retriever, facts)
 
     assert retriever.queries == [
-        "phrase of t1 ranks CVs applicants",
-        "phrase of p1 ranks CVs applicants",
+        "phrase of t1 ranks CVs applicants job histories",
+        "phrase of p1 ranks CVs applicants job histories",
     ]
 
 
@@ -199,6 +200,12 @@ def test_the_default_chunk_is_added_even_if_no_place_is_left() -> None:
     found = run([possible(*rules)], FakeRetriever({}))
 
     assert found == [*[(chunk_id, "rule") for chunk_id in rules], ("art-95-1", "default")]
+
+
+def test_a_rule_chunk_stays_a_rule_chunk_even_if_it_is_the_default_chunk() -> None:
+    found = run([possible("art-95-1")], FakeRetriever({}))
+
+    assert found == [("art-95-1", "rule")]
 
 
 def test_there_is_no_default_chunk_if_a_rule_is_triggered() -> None:

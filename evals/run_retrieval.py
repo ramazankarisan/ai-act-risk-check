@@ -24,7 +24,7 @@ from ai_act_check.extractor import LLMExtractor
 from ai_act_check.ports import Extractor, Retriever
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
-from ai_act_check.targeted_retrieval import MAX_CHUNKS, RetrievedChunk, retrieve
+from ai_act_check.targeted_retrieval import MAX_CHUNKS, ChunkOrigin, RetrievedChunk, retrieve
 from evals.metrics import retrieval_recall
 from evals.run_eval import DEFAULT_RUNS, PROVIDERS, REPORTS_DIR, TOP_K, make_llm
 from evals.schema import GOLDEN_V0_PATH, GoldenCase, Prediction, load_golden
@@ -33,6 +33,7 @@ CRITERIA_PATH = Path(__file__).resolve().parent.parent / "data" / "rules" / "cri
 
 RECALL_AT_K = f"recall@{TOP_K}"
 RECALL_ALL = "recall over all chunks"
+RECALL_RULES = "recall from rule chunks only"
 RECALL_SEARCH = "search alone, all raw hits"
 RECALL_SEARCH_AT_K = f"search alone, recall@{TOP_K}"
 RECALL_SEARCH_AT_MAX = f"search alone, recall@{MAX_CHUNKS}"
@@ -53,6 +54,11 @@ class RetrievalRun:
     def ids(self) -> list[str]:
         """All chunk ids, in order."""
         return [item.chunk.chunk_id for item in self.chunks]
+
+    @property
+    def rule_ids(self) -> list[str]:
+        """Ids of the chunks that a matched rule names."""
+        return [i.chunk.chunk_id for i in self.chunks if i.origin == ChunkOrigin.RULE]
 
     @property
     def hit_ids(self) -> list[str]:
@@ -102,6 +108,7 @@ def compute_metrics(runs: Sequence[RetrievalRun]) -> dict[str, float]:
     return {
         RECALL_AT_K: recall(golds, [r.ids[:TOP_K] for r in runs]),
         RECALL_ALL: recall(golds, [r.ids for r in runs]),
+        RECALL_RULES: recall(golds, [r.rule_ids for r in runs]),
         RECALL_SEARCH: recall(golds, [r.hit_ids for r in runs]),
         RECALL_SEARCH_AT_K: recall(golds, [r.hit_ids[:TOP_K] for r in runs]),
         RECALL_SEARCH_AT_MAX: recall(golds, [r.hit_ids[:MAX_CHUNKS] for r in runs]),
@@ -179,10 +186,18 @@ def _metrics_section(
         )
     lines += [
         "",
-        f"Search alone: what the queries returned ({MAX_CHUNKS} hits per query, one query per"
-        " matched rule), including chunks that a rule had already added. Several queries return"
-        f" more than {MAX_CHUNKS} hits, so compare the @{TOP_K} and @{MAX_CHUNKS} rows with the"
-        " baseline below.",
+        "How to read these numbers:",
+        "",
+        "- **Not a held-out result.** The criteria map, the extractor prompt and the default chunk"
+        " were adjusted on these golden cases. New cases can score lower.",
+        "- **Recall does not punish extra chunks.** A rule that matches by mistake costs nothing"
+        " here.",
+        f"- **Search alone** is what the queries returned: {MAX_CHUNKS} hits per query, one query"
+        " per matched rule, or the whole description if no rule matched. It includes chunks that"
+        f" a rule had already added. Several queries return more than {MAX_CHUNKS} hits, so"
+        f" compare the @{TOP_K} and @{MAX_CHUNKS} rows with the baseline below.",
+        "- Search alone still depends on the rules: they choose the search phrases, which use the"
+        " wording of their own provisions.",
         "",
         "## Baseline search (as in eval-v0c)",
         "",
@@ -196,7 +211,7 @@ def _metrics_section(
 
 
 def _cases_section(all_runs: Sequence[Sequence[RetrievalRun]]) -> str:
-    """Per-case table: means over the runs, and the expected chunks that were missed."""
+    """Per-case table: means over the runs."""
     lines = [
         "## Per case",
         "",

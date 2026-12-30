@@ -105,8 +105,8 @@ Delegation rules:
 - **Golden set**: Claude may draft golden cases, always with `review_status: draft` and a `source`
   (chunk ids or a named Commission guideline). Only the maintainer sets `accepted` or `changed`.
   Never change the label, source or status of a case that is not `draft`.
-- **Criteria map**: Claude may draft rows, always with `review_status: draft` and a `source`.
-  Only the maintainer sets `accepted` or `changed`.
+- **Criteria map**: Claude may draft rows, always with `review_status: draft` and a `source`, and
+  search phrases with `search_phrase_status: draft`. Only the maintainer sets `accepted` or `changed`.
 - **Tests**: pytest tests may be generated, including tests for the rules node and metrics.
   CI and hooks check them.
 - **Dependencies**: ask before adding any dependency not listed in the current step, including dev tools.
