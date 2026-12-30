@@ -77,8 +77,17 @@ def test_judge_makes_one_call_and_never_mentions_the_match_status() -> None:
 
 
 def test_system_prompt_names_both_ways_to_high_risk() -> None:
-    assert "Article 6(1)" in SYSTEM_PROMPT
-    assert "Annex III" in SYSTEM_PROMPT
+    text = " ".join(SYSTEM_PROMPT.split())
+
+    assert "the conditions of Article 6(1)" in text
+    assert "listed in Annex III and no exception in Article 6(3) applies" in text
+
+
+def test_system_prompt_says_how_to_choose_and_what_other_means() -> None:
+    text = " ".join(SYSTEM_PROMPT.split())
+
+    assert "choose the most severe: prohibited, then high_risk, then transparency" in text
+    assert "a class that no listed rule covers? If not, the verdict is none." in text
 
 
 def test_system_prompt_explains_every_class() -> None:
