@@ -21,6 +21,7 @@ def make_run(
     rule: list[str],
     search: list[str],
     raw_hits: list[str] | None = None,
+    default: list[str] | None = None,
 ) -> RetrievalRun:
     """Build a run of one case from chunk ids; the raw hits are `search` if not given."""
     gold = GoldenCase(
@@ -34,6 +35,7 @@ def make_run(
         notes="",
     )
     chunks = [RetrievedChunk(make_chunk(i), ChunkOrigin.RULE) for i in rule]
+    chunks += [RetrievedChunk(make_chunk(i), ChunkOrigin.DEFAULT) for i in default or []]
     chunks += [RetrievedChunk(make_chunk(i), ChunkOrigin.SEARCH) for i in search]
     return RetrievalRun(gold, [], chunks, search if raw_hits is None else raw_hits)
 
@@ -55,6 +57,16 @@ def test_metrics_separate_the_first_8_all_chunks_and_search_hits() -> None:
         "average chunks per case": 6.0,
         "average different search hits per case": 2.0,
     }
+
+
+def test_rule_recall_uses_all_rule_chunks_but_not_the_default_chunk() -> None:
+    rules = [f"r{number}" for number in range(9)]
+    run = make_run("a", ["r8", "d"], rules, [], default=["d"])
+
+    metrics = run_retrieval.compute_metrics([run])
+
+    assert metrics["recall from rule chunks only"] == 0.5
+    assert metrics["recall over all chunks"] == 1.0
 
 
 def test_search_recall_counts_different_hits_and_cuts_at_8_and_12() -> None:
@@ -102,7 +114,7 @@ def test_report_needs_runs() -> None:
 
 def test_run_case_searches_the_description_and_keeps_the_raw_hits() -> None:
     gold = make_run("a", ["x"], [], []).gold
-    retriever = FakeRetriever({gold.description: ["art-95-1", "s1"]})
+    retriever = FakeRetriever({gold.description: ["art-95-1", "s1", "s1"]})
     extractor = LLMExtractor(FakeLLM(answer_with(interacts_with_people=fact("unknown"))))
 
     result = run_retrieval.run_case(
@@ -111,7 +123,7 @@ def test_run_case_searches_the_description_and_keeps_the_raw_hits() -> None:
 
     assert retriever.queries == [gold.description]
     assert result.ids == ["art-95-1", "s1"]
-    assert result.raw_hit_ids == ["art-95-1", "s1"]
+    assert result.raw_hit_ids == ["art-95-1", "s1", "s1"]
 
 
 def test_baseline_searches_the_description_for_8_and_12_chunks() -> None:
