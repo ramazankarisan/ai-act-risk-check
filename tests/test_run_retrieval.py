@@ -7,6 +7,7 @@ import pytest
 from test_extractor import FakeLLM, answer_with, fact
 from test_targeted_retrieval import FakeRetriever, make_chunk
 
+from ai_act_check.extractor import LLMExtractor
 from ai_act_check.risk import RiskClass
 from ai_act_check.targeted_retrieval import MAX_CHUNKS, ChunkOrigin, RetrievedChunk
 from evals import run_retrieval
@@ -47,6 +48,7 @@ def test_metrics_separate_the_first_8_all_chunks_and_search_hits() -> None:
     assert run_retrieval.compute_metrics(runs) == {
         "recall@8": 0.75,
         "recall over all chunks": 1.0,
+        "recall from rule chunks only": 0.75,
         "search alone, all raw hits": 0.5,  # both of case a, none of case b
         "search alone, recall@8": 0.5,
         "search alone, recall@12": 0.5,
@@ -98,6 +100,20 @@ def test_report_needs_runs() -> None:
         run_retrieval.build_report([], {}, "dep", datetime(2026, 1, 1, tzinfo=UTC), "t")
 
 
+def test_run_case_searches_the_description_and_keeps_the_raw_hits() -> None:
+    gold = make_run("a", ["x"], [], []).gold
+    retriever = FakeRetriever({gold.description: ["art-95-1", "s1"]})
+    extractor = LLMExtractor(FakeLLM(answer_with(interacts_with_people=fact("unknown"))))
+
+    result = run_retrieval.run_case(
+        gold, extractor, [], {"art-95-1": make_chunk("art-95-1")}, retriever
+    )
+
+    assert retriever.queries == [gold.description]
+    assert result.ids == ["art-95-1", "s1"]
+    assert result.raw_hit_ids == ["art-95-1", "s1"]
+
+
 def test_baseline_searches_the_description_for_8_and_12_chunks() -> None:
     hits = [f"h{number}" for number in range(20)]
     gold = make_run("a", ["h0", "h9"], [], []).gold
@@ -120,6 +136,8 @@ def test_main_writes_a_report_with_the_real_map_and_search(
     assert "- Runs: 2" in report
     assert f"filled up to {MAX_CHUNKS}" in report
     assert "rules: interacts-with-people (possible)" in report
+    baseline = report.split("## Baseline search")[1].split("## Per case")[0]
+    assert "| recall@8 | " in baseline and "| recall@12 | " in baseline
 
 
 def test_main_rejects_zero_runs() -> None:

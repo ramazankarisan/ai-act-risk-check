@@ -21,9 +21,6 @@ MAX_CHUNKS = 12
 # judge: this chunk does not mean that the risk class is minimal.
 DEFAULT_CHUNK_ID = "art-95-1"
 
-# Facts in free text that are part of every query of a matched rule.
-KEY_FACTS = ("purpose", "affected_persons", "data_types")
-
 
 class ChunkOrigin(StrEnum):
     """Where a chunk came from. If there are several origins, the first one in this list counts."""
@@ -108,9 +105,9 @@ def build_queries(
 
 
 def key_facts_text(facts: ExtractedFacts) -> str:
-    """Join the values of the key facts, without unknown ones."""
-    values = [getattr(facts, name).value for name in KEY_FACTS]
-    return " ".join(value for value in values if value != UNKNOWN)
+    """Join purpose, affected persons and data types, without unknown values."""
+    key_facts = [facts.purpose, facts.affected_persons, facts.data_types]
+    return " ".join(fact.value for fact in key_facts if fact.value != UNKNOWN)
 
 
 def search_hits(queries: Sequence[str], retriever: Retriever) -> list[Chunk]:
