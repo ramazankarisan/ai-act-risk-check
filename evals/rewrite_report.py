@@ -41,6 +41,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         setup["pipeline"],
         prompt_version(setup),
     )
+    note = "- Metrics: computed again later from the saved runs, without new LLM calls"
+    report = report.replace("\n\n## Metrics", f"\n{note}\n\n## Metrics", 1)
     out.write_text(report + "\n", encoding="utf-8")
     print(f"Wrote {out}")
 

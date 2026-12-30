@@ -22,6 +22,15 @@ def outcome(case_id: str, risk_class: RiskClass, calls: int, flagged: bool = Fal
     return Outcome(prediction=prediction, reasoning="Why.", usages=[usage] * calls)
 
 
+STATS = PipelineStats(
+    removed_citations=0,
+    missing_verdicts=0,
+    missing_could_be=0,
+    other_changed_class=False,
+    other_caused_review=False,
+)
+
+
 def save(path: Path, runs: list[list[RiskClass]], calls: int = 1) -> None:
     """Save one outcome per class; every inner list is one run over the cases."""
     setup = {"pipeline": "v1", "deployment": "dep", "prompt": f"prompt-{path.stem}"}
@@ -54,6 +63,8 @@ def test_main_writes_the_comparison(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert table_row(report, "LLM time p50")[1:] == ["2.0 s", "4.0 s"]
     assert "Not a held-out result" in report
     assert "- Prompt versions: `prompt-old` and `prompt-new`" in report
+    assert "## Wrong answers of new\n" in report
+    assert "### c2: expected high_risk\n\n- **Run 2: minimal, not flagged**: Why." in report
     assert "### c1: expected prohibited\n\n- **Run 1: minimal, not flagged**: Why." in report
 
 
@@ -104,19 +115,14 @@ def test_a_report_is_written_again_with_its_old_date(
     rewrite_report.main(["v9-foundry"])
 
     text = report.read_text()
+    assert "- Metrics: computed again later from the saved runs" in text
     assert text.startswith("# Eval v9: pipeline v1 on foundry\n\n- Run at: 2026-01-02 03:04 UTC\n")
     assert "- Prompt version: `prompt-v9-foundry`" in text
 
 
 def test_a_saved_minimal_answer_of_v1_gets_the_default_citation() -> None:
     old = outcome("c1", MINIMAL, calls=2)
-    old.stats = PipelineStats(
-        removed_citations=0,
-        missing_verdicts=0,
-        missing_could_be=0,
-        other_changed_class=False,
-        other_caused_review=False,
-    )
+    old.stats = STATS
     gold = CASES[0].model_copy(
         update={"expected_class": MINIMAL, "expected_articles": ["art-95-1"], "should_flag": True}
     )
@@ -135,3 +141,24 @@ def test_the_baseline_gets_no_default_citation() -> None:
     old = outcome("c1", MINIMAL, calls=1)
 
     assert with_default_citations(old) == old
+
+
+def test_loading_an_old_file_adds_the_default_citation(tmp_path: Path) -> None:
+    store = OutcomeStore(tmp_path / "old.jsonl", {"pipeline": "v1"}, resume=False)
+    store.add(1, outcome("c1", MINIMAL, calls=2).model_copy(update={"stats": STATS}))
+
+    runs = compare.load_runs(store.path, CASES[:1])
+
+    assert runs[0][0].prediction.cited_articles == ["art-95-1"]
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        ({"pipeline": "v0"}, "v0c"),
+        ({"pipeline": "v1"}, "v1"),
+        ({"pipeline": "v1", "prompt": "v1.1"}, "v1.1"),
+    ],
+)
+def test_old_files_have_the_prompt_of_their_time(setup: dict[str, str], expected: str) -> None:
+    assert compare.prompt_version(setup) == expected

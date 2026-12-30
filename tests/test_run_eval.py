@@ -9,10 +9,17 @@ from pydantic import BaseModel
 
 from ai_act_check.baseline import BaselineAnswer
 from ai_act_check.corpus import Chunk
+from ai_act_check.judge import PROMPT_VERSION
 from ai_act_check.ports import LLMClient, Retriever, Usage
 from ai_act_check.risk import RiskClass
 from evals import run_eval
-from evals.outcomes import Outcome, PipelineStats, baseline_classifier
+from evals.outcomes import (
+    Classifier,
+    Outcome,
+    PipelineStats,
+    baseline_classifier,
+    read_outcomes,
+)
 from evals.schema import GoldenCase, Prediction, ReviewStatus
 
 
@@ -285,6 +292,34 @@ def test_main_writes_report_for_provider(monkeypatch: pytest.MonkeyPatch, tmp_pa
     assert "`dep-x`" in report
     assert "- Prompt version: `v0c`" in report
     assert "| c1 |" in report
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"), [([], PROMPT_VERSION), (["--prompt", "v1"], "v1")]
+)
+def test_main_runs_and_saves_the_chosen_judge_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, arguments: list[str], expected: str
+) -> None:
+    from ai_act_check.adapters.bm25_retriever import BM25Retriever
+
+    used: list[str] = []
+
+    def fake_classifier(llm: LLMClient, retriever: Retriever, prompt: str) -> Classifier:
+        used.append(prompt)
+        return baseline_classifier(llm, retriever)
+
+    monkeypatch.setattr(run_eval, "REPORTS_DIR", tmp_path)
+    monkeypatch.setattr(run_eval, "load_golden", lambda path: CASES)
+    monkeypatch.setattr(run_eval, "make_llm", lambda provider: (FakeLLM(), "dep-x"))
+    monkeypatch.setattr(run_eval, "pipeline_classifier", fake_classifier)
+    monkeypatch.setattr(BM25Retriever, "from_corpus", lambda: FakeRetriever())
+
+    run_eval.main(["--provider", "foundry", "--pipeline", "v1", "--tag", "t", *arguments])
+
+    setup, _outcomes = read_outcomes(tmp_path / "raw" / "t-foundry.jsonl")
+    assert used == [expected]
+    assert setup["prompt"] == expected
+    assert f"- Prompt version: `{expected}`" in (tmp_path / "eval-t-foundry.md").read_text()
 
 
 def test_main_refuses_a_judge_prompt_for_the_baseline() -> None:

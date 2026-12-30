@@ -61,8 +61,9 @@ LATENCY_NOTE = (
 )
 
 DEFAULT_NOTE = (
-    "Default citations: the code, not the judge, cites art-95-1 for every minimal answer of"
-    " pipeline v1. Citation precision and citation recall include them."
+    "Default citations: if a minimal answer of pipeline v1 does not cite art-95-1, the code adds"
+    " it. Citation precision and citation recall include these. The row without them counts only"
+    " what the judge cited."
 )
 
 # Metrics where a higher value is not better, so "worst run" needs its own rule.
