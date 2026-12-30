@@ -46,7 +46,7 @@ Precision, recall and retrieval recall are means over the runs.
 
 ## Cost and latency
 
-Totals over all 10 runs (120 LLM calls). Latency is the LLM time per case.
+Totals over all 10 runs (120 LLM calls). Latency is the LLM time per case. It includes the pauses after rate limits and depends on the load, so it is only a rough guide and not a fair comparison between evals.
 
 | item | value |
 |---|---|

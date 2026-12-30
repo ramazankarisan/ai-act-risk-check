@@ -5,17 +5,17 @@ for both. Outcomes are saved one by one, so a stopped eval can continue.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ai_act_check.baseline import classify
 from ai_act_check.corpus import load_corpus
 from ai_act_check.extractor import LLMExtractor
 from ai_act_check.pipeline import Nodes, PipelineResult, build_pipeline, run_pipeline
 from ai_act_check.ports import LLMClient, Retriever, Usage
-from ai_act_check.verdicts import OTHER, combine_verdicts
+from ai_act_check.verdicts import OTHER, Verdict, combine_verdicts
 from evals.criteria import load_criteria
 from evals.schema import GoldenCase, Prediction
 
@@ -37,6 +37,7 @@ class Outcome(BaseModel):
     reasoning: str
     usages: list[Usage]  # one per LLM call
     stats: PipelineStats | None = None  # only for pipeline v1
+    verdicts: list[Verdict] = Field(default_factory=list)  # all of them; only for pipeline v1
 
 
 type Classifier = Callable[[GoldenCase], Outcome]
@@ -113,6 +114,7 @@ def pipeline_outcome(case_id: str, result: PipelineResult, usages: list[Usage]) 
         reasoning=" ".join(f"[{v.criterion_id}] {v.reason}" for v in deciding)
         or "No verdict has a class.",
         usages=usages,
+        verdicts=verification.verdicts,
         stats=PipelineStats(
             removed_citations=sum(len(ids) for ids in verification.removed_citations.values()),
             missing_verdicts=len(verification.missing_verdicts),
@@ -132,25 +134,38 @@ class OutcomeStore:
         self.done: dict[tuple[int, str], Outcome] = {}
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(setup) + "\n", encoding="utf-8")
+            self._write_line(setup, mode="w")
             return
         if not resume:
             raise ValueError(f"{path} exists; continue it with --resume or delete it")
         saved_setup, self.done = read_outcomes(path)
         if saved_setup != setup:
             raise ValueError(f"{path} belongs to another setup: {saved_setup}, now {setup}")
+        # Write the file again, so that a last line cut off by a crash is gone.
+        self._write_line(setup, mode="w")
+        for (run, _case_id), outcome in self.done.items():
+            self._write_outcome(run, outcome)
 
     def add(self, run: int, outcome: Outcome) -> None:
         """Append one outcome to the file."""
         self.done[run, outcome.prediction.case_id] = outcome
-        line = json.dumps({"run": run, "outcome": outcome.model_dump(mode="json")})
-        with self.path.open("a", encoding="utf-8") as file:
-            file.write(line + "\n")
+        self._write_outcome(run, outcome)
+
+    def _write_outcome(self, run: int, outcome: Outcome) -> None:
+        self._write_line({"run": run, "outcome": outcome.model_dump(mode="json")}, mode="a")
+
+    def _write_line(self, content: Mapping[str, object], mode: str) -> None:
+        with self.path.open(mode, encoding="utf-8") as file:
+            file.write(json.dumps(content) + "\n")
 
 
 def read_outcomes(path: Path) -> tuple[dict[str, str], dict[tuple[int, str], Outcome]]:
-    """Read a saved file: its setup, and the outcomes by (run, case id)."""
-    first, *lines = path.read_text(encoding="utf-8").splitlines()
+    """Read a saved file: its setup, and the outcomes by (run, case id).
+
+    A last line without a line break was cut off by a crash and is ignored.
+    """
+    text = path.read_text(encoding="utf-8")
+    first, *lines = text[: text.rfind("\n") + 1].splitlines()
     outcomes = {}
     for line in lines:
         raw = json.loads(line)

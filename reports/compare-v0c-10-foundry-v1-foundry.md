@@ -44,6 +44,8 @@ More often right with v1-foundry: 5 cases, equally often: 4, less often: 3.
 
 ## Cost and latency per case
 
+LLM time is the time of all calls of a case. It includes the pauses after rate limits and depends on the load, so it is only a rough guide and not a fair comparison between evals.
+
 | item | v0c-10-foundry | v1-foundry |
 |---|---|---|
 | LLM calls | 1 | 2 |

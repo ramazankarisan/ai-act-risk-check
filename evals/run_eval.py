@@ -12,11 +12,12 @@ reports/raw/ as soon as it is done; `--resume` continues a stopped eval.
 """
 
 import argparse
+import hashlib
 import math
 import subprocess
 from collections import Counter
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +52,11 @@ PIPELINES = {
 }
 TOP_K = 8
 DEFAULT_RUNS = 3
+
+LATENCY_NOTE = (
+    "It includes the pauses after rate limits and depends on the load, so it is only a rough"
+    " guide and not a fair comparison between evals."
+)
 
 # Metrics where a higher value is not better, so "worst run" needs its own rule.
 SILENT_MISS_RATE = "silent miss rate (lower is better)"
@@ -89,7 +95,8 @@ def run_many(
 ) -> list[list[CaseRun]]:
     """Classify the whole golden set `n_runs` times; returns one list of case runs per run.
 
-    With a `store`, cases that it already has are skipped and new ones are saved at once.
+    With a `store`, cases that it already has are skipped and new ones are saved as soon as
+    they are done. If a case fails, cases that have not started are cancelled.
     """
     if n_runs < 1:
         raise ValueError(f"n_runs must be at least 1, got {n_runs}")
@@ -97,13 +104,23 @@ def run_many(
     jobs = [(number, gold) for number in range(1, n_runs + 1) for gold in cases]
     todo = [(number, gold) for number, gold in jobs if (number, gold.id) not in outcomes]
     with ThreadPoolExecutor(workers) as pool:
-        # map() returns the results in the order of `todo`.
-        results = pool.map(lambda job: classifier(job[1]), todo)
-        for (number, gold), outcome in zip(todo, results, strict=True):
-            print(f"  run {number}/{n_runs} {gold.id}: {outcome.prediction.predicted_class}")
-            outcomes[number, gold.id] = outcome
+        futures = {pool.submit(classifier, gold): number for number, gold in todo}
+        errors = []
+        for future in as_completed(futures):
+            if future.cancelled():
+                continue
+            if error := future.exception():
+                errors.append(error)
+                pool.shutdown(wait=False, cancel_futures=True)
+                continue
+            number, outcome = futures[future], future.result()
+            case_id = outcome.prediction.case_id
+            print(f"  run {number}/{n_runs} {case_id}: {outcome.prediction.predicted_class}")
+            outcomes[number, case_id] = outcome
             if store:
                 store.add(number, outcome)
+    if errors:
+        raise errors[0]
     return [
         [CaseRun(gold, outcomes[number, gold.id]) for gold in cases]
         for number in range(1, n_runs + 1)
@@ -362,7 +379,7 @@ def _cost_section(all_runs: Sequence[Sequence[CaseRun]]) -> str:
             "## Cost and latency",
             "",
             f"Totals over all {len(all_runs)} runs ({len(usages)} LLM calls). Latency is the LLM"
-            " time per case.",
+            f" time per case. {LATENCY_NOTE}",
             "",
             "| item | value |",
             "|---|---|",
@@ -420,9 +437,20 @@ def make_llm(provider: str) -> tuple[LLMClient, str]:
 
 
 def code_version() -> str:
-    """Return the current commit, marked as dirty if files are changed."""
-    command = ["git", "describe", "--always", "--dirty", "--abbrev=12"]
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+    """Return the current commit, plus a hash of the uncommitted changes if there are any."""
+    commit = _git("rev-parse", "--short=12", "HEAD").strip()
+    changes = _git("diff", "HEAD", "--", ".", ":!reports")
+    return f"{commit}-{_short_hash(changes)}" if changes else commit
+
+
+def _git(*args: str) -> str:
+    """Run a git command and return its output."""
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+
+
+def _short_hash(text: str) -> str:
+    """Return a short fingerprint of a text."""
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -444,7 +472,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     cases = load_golden(args.golden)
     llm, deployment = make_llm(args.provider)
     name = f"{args.tag}-{args.provider}"
-    setup = {"pipeline": args.pipeline, "deployment": deployment, "code": code_version()}
+    setup = {
+        "pipeline": args.pipeline,
+        "deployment": deployment,
+        "code": code_version(),
+        "golden": _short_hash("".join(case.model_dump_json() for case in cases)),
+    }
     try:
         store = OutcomeStore(REPORTS_DIR / "raw" / f"{name}.jsonl", setup, args.resume)
     except ValueError as error:
