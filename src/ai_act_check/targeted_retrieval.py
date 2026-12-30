@@ -1,8 +1,7 @@
 """Targeted retrieval: the provisions named by the matched rules, then search hits.
 
 The rules know which provisions to read, so their chunks always come first and are never cut.
-If no rule is triggered, Art. 95(1) is added. Search fills the remaining places. Not connected
-to the baseline yet.
+If no rule is triggered, Art. 95(1) is added. Search fills the remaining places.
 """
 
 from collections.abc import Mapping, Sequence

@@ -70,9 +70,13 @@ Delegation rules:
 | `src/ai_act_check/adapters/` | Port implementations: BM25 retriever, Microsoft Foundry LLM client |
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
 | `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |
-| `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (not connected to the baseline yet) |
-| `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (not connected to the baseline yet) |
-| `src/ai_act_check/targeted_retrieval.py` | `retrieve`: chunks of the matched rules, `art-95-1` if no rule is triggered, then search hits up to 12 (not connected to the baseline yet) |
+| `src/ai_act_check/extractor.py` | `LLMExtractor`: facts from a description, via `LLMClient` (used by the pipeline) |
+| `src/ai_act_check/rules.py` | `match_criteria`: which provisions to check for the extracted facts (used by the pipeline) |
+| `src/ai_act_check/targeted_retrieval.py` | `retrieve`: chunks of the matched rules, `art-95-1` if no rule is triggered, then search hits up to 12 (used by the pipeline) |
+| `src/ai_act_check/judge.py` | One LLM call per case: one verdict per matched rule, plus one for the group `other` |
+| `src/ai_act_check/verify.py` | Checks the verdicts in code: removes citations that were not in the prompt, marks missing answers |
+| `src/ai_act_check/verdicts.py` | Verdict types and `combine_verdicts`: the final decision (written by the maintainer, stub for now) |
+| `src/ai_act_check/pipeline.py` | LangGraph pipeline v1: extract, rules, retrieve, judge, verify, combine; returns a result with its trace |
 | `src/ai_act_check/corpus.py` | Builds the corpus of `Chunk`s: recitals from the 2024 OJ text, articles and annexes from the consolidated text in force since 2026-07-27 |
 | `src/ai_act_check/consolidated.py` | Converts EUR-Lex consolidated HTML to OJ markup, so both versions get the same chunk ids |
 | `src/ai_act_check/markup.py` | Small text and HTML helpers shared by the two corpus modules |
@@ -89,7 +93,7 @@ Delegation rules:
 
 ## Architecture rule
 
-- The core is vendor-neutral: pydantic, pytest, and later LangGraph and OpenTelemetry.
+- The core is vendor-neutral: pydantic, pytest, LangGraph, and later OpenTelemetry.
 - Cloud services sit behind small `typing.Protocol` interfaces: `LLMClient`, `Retriever`, `Extractor`.
 - Azure is the first implementation, not a dependency of the core. Never import a vendor SDK in core modules.
 
@@ -100,6 +104,8 @@ Delegation rules:
 - **Code style**: simple, fully typed code with small functions and docstrings on public functions.
 - **Rules node**: Claude may implement `src/ai_act_check/rules.py`; the maintainer reviews every
   change. The docstring of `match_criteria` is the spec: do not change it without asking.
+- **Final decision**: the maintainer writes `combine_verdicts` in `src/ai_act_check/verdicts.py`. Do not
+  generate it, not even partially. Its docstring is the spec.
 - **Eval metrics**: Claude may implement the bodies of `evals/metrics.py`; the maintainer reviews
   every change. The docstrings are the spec: do not change them without asking.
 - **Golden set**: Claude may draft golden cases, always with `review_status: draft` and a `source`
