@@ -203,3 +203,29 @@ def test_several_workers_keep_every_answer_with_its_case() -> None:
 
     expected = [["cited by c1"], ["cited by c2"], ["cited by c3"]]
     assert [[r.prediction.cited_articles for r in run] for run in runs] == [expected] * 4
+
+
+def test_a_failed_case_stops_the_eval_with_its_error() -> None:
+    calls: list[str] = []
+
+    def classifier(gold: GoldenCase) -> Outcome:
+        calls.append(gold.id)
+        time.sleep(0.01)  # the other cases are still waiting when the first one fails
+        raise RuntimeError("model not found")
+
+    n_runs = 10
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            run_many(CASES, classifier, n_runs)
+        except RuntimeError as error:
+            errors.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)  # a hang fails the test, not the suite
+    thread.start()
+    thread.join(timeout=5)
+
+    assert not thread.is_alive(), "run_many still waits after a failed case"
+    assert [str(error) for error in errors] == ["model not found"]
+    assert len(calls) < n_runs * len(CASES)
