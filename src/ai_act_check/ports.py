@@ -45,7 +45,8 @@ class LLMClient(Protocol):
         """Send the prompt and return the answer parsed as `schema`, plus usage.
 
         Raises `LLMRefusedError` if there is no answer because of a refusal or a content filter,
-        and `LLMError` if the call failed for another reason.
+        and `LLMError` if the call failed for another reason. An answer that does not match
+        `schema` raises pydantic's `ValidationError`.
         """
         ...
 

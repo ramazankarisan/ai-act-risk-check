@@ -117,11 +117,33 @@ def test_a_refusal_has_its_own_error_and_keeps_the_usage(answer: dict[str, Any])
     assert caught.value.usage.input_tokens == 11
 
 
-def test_a_blocked_prompt_is_a_refusal() -> None:
-    error = {"message": "The response was filtered", "code": "content_filter"}
+FLAGGED = "Your prompt was flagged as potentially violating our usage policy."
 
-    with pytest.raises(LLMRefusedError, match="content_filter"):
-        make_client({"error": error}, status=400).complete_json("s", "u", Answer)
+
+@pytest.mark.parametrize(
+    ("code", "message"),
+    [
+        ("content_filter", "The response was filtered"),
+        ("bio_policy", "Blocked"),
+        ("invalid_prompt", FLAGGED),
+    ],
+)
+@pytest.mark.parametrize("status", [200, 400])
+def test_a_blocked_call_is_a_refusal(code: str, message: str, status: int) -> None:
+    answer = body(status="failed", error={"code": code, "message": message})
+
+    with pytest.raises(LLMRefusedError, match=code):
+        make_client(answer, status).complete_json("s", "u", Answer)
+
+
+@pytest.mark.parametrize("status", [200, 400])
+def test_an_invalid_prompt_without_a_policy_is_no_refusal(status: int) -> None:
+    answer = body(status="failed", error={"code": "invalid_prompt", "message": "Too long"})
+
+    with pytest.raises(LLMError, match="Too long") as caught:
+        make_client(answer, status).complete_json("s", "u", Answer)
+
+    assert not isinstance(caught.value, LLMRefusedError)
 
 
 def test_other_openai_errors_do_not_reach_the_core() -> None:
@@ -143,7 +165,14 @@ def test_azure_sign_in_errors_do_not_reach_the_core() -> None:
         FoundryLLMClient(openai, "my-deployment").complete_json("s", "u", Answer)
 
 
-@pytest.mark.parametrize("wrong", ['{"lab', '{"other": 1}', ""])
+def test_a_sentence_cut_off_by_the_token_limit_is_not_a_refusal() -> None:
+    cut_off = body(text("The use"), incomplete_details={"reason": "max_output_tokens"})
+
+    with pytest.raises(ValidationError):
+        make_client(cut_off).complete_json("s", "u", Answer)
+
+
+@pytest.mark.parametrize("wrong", ['{"lab', '{"other": 1}', "", 'Here: {"label": "ok"}'])
 def test_broken_json_is_not_a_refusal(wrong: str) -> None:
     with pytest.raises(ValidationError):
         make_client(body(text(wrong))).complete_json("s", "u", Answer)
