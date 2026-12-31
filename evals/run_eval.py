@@ -385,6 +385,9 @@ def total_refusals(runs: Sequence[CaseRun]) -> int | None:
     return sum(known) if len(known) == len(counts) else None
 
 
+USAGE_NOTE = "Tokens and cost include refused calls only if the provider reported them."
+
+
 def count_unanswered(runs: Sequence[CaseRun]) -> int:
     """Count the case runs without an answer, because the model refused twice."""
     return sum(r.outcome.reasoning == MODEL_REFUSED for r in runs)
@@ -401,8 +404,7 @@ def _refusals_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
     lines += [
         "Calls that the model refused or a content filter blocked. Every refused call is asked once"
         " more. If that is refused too, the answer is unclear and flagged, and it counts like that"
-        " in all metrics. Tokens and cost include refused calls only if the provider"
-        " reported them.",
+        f" in all metrics. {USAGE_NOTE}",
         "",
         "| id | refused calls | runs with a refusal | runs without an answer |",
         "|---|---|---|---|",

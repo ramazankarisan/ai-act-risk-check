@@ -157,4 +157,6 @@ def test_the_reports_show_the_refusals() -> None:
     comparison = compare.build_report(old, runs, ("old", "new"), ("v1", "v1.2"))
 
     assert table_row(report.split("## Refusals")[1], "c2") == ["c2", "2", "1/1", "1/1"]
+    assert run_eval.USAGE_NOTE in report
+    assert run_eval.USAGE_NOTE in comparison
     assert "- Refused calls: not counted and 2 (1 case runs without an answer)." in comparison

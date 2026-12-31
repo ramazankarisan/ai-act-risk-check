@@ -176,7 +176,8 @@ def _cost_section(
     lines = [
         "## Cost and latency per case",
         "",
-        f"LLM time is the time of all calls of a case. {run_eval.LATENCY_NOTE}",
+        f"LLM time is the time of all calls of a case. {run_eval.LATENCY_NOTE}"
+        f" {run_eval.USAGE_NOTE}",
         "",
         f"| item | {names[0]} | {names[1]} |",
         "|---|---|---|",
