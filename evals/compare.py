@@ -81,7 +81,8 @@ def _header(
             f"- Golden set: {len(old[0])} cases",
             f"- Runs: {len(old)} and {len(new)}",
             f"- Prompt versions: `{prompts[0]}` and `{prompts[1]}`",
-            f"- Refused calls: {_refusals(old)} and {_refusals(new)}",
+            f"- Refused calls: {_refusals(old)} and {_refusals(new)}. A case run without an answer"
+            " counts as unclear and flagged in all metrics.",
             "- **Not a held-out result.** The rules and prompts of the new pipeline were adjusted"
             " on these golden cases, so new cases can score lower.",
             "- Runs of the same case are not independent: more runs show how stable an answer is,"
@@ -91,9 +92,12 @@ def _header(
 
 
 def _refusals(runs: Sequence[Sequence[CaseRun]]) -> str:
-    """The number of refused calls of an eval, or that it was not counted."""
-    total = run_eval.total_refusals([r for run in runs for r in run])
-    return "not counted" if total is None else str(total)
+    """The refused calls of an eval and the case runs without an answer, or "not counted"."""
+    flat = [r for run in runs for r in run]
+    total = run_eval.total_refusals(flat)
+    if total is None:
+        return "not counted"
+    return f"{total} ({run_eval.count_unanswered(flat)} case runs without an answer)"
 
 
 def _metrics_section(

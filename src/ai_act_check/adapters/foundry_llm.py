@@ -60,17 +60,19 @@ class FoundryLLMClient:
                 model=self.deployment, instructions=system, input=user, text_format=schema
             )
         except (OpenAIError, AzureError) as error:
-            if isinstance(error, APIError) and error.code in BLOCKED_CODES:
+            if isinstance(error, APIError) and _is_block(error.code, error.message):
                 raise LLMRefusedError(f"blocked by a filter: {error.code}") from error
             raise LLMError(f"{type(error).__name__}: {error}") from error
         body = raw.http_response.json()
         usage = _usage(body, (time.perf_counter() - start) * 1000)
         if reason := _refusal(body):
             raise LLMRefusedError(reason, usage)
+        if error_body := body.get("error"):
+            raise LLMError(f"{error_body.get('code')}: {error_body.get('message')}")
         try:
             parsed = raw.parse().output_parsed
         except ValidationError as error:
-            if _is_prose(error):
+            if _is_prose(error) and not body.get("incomplete_details"):
                 raise LLMRefusedError("answered with text instead of JSON", usage) from error
             raise
         if parsed is None:
@@ -91,27 +93,36 @@ def _usage(body: Mapping[str, Any], latency_ms: float) -> Usage:
 
 def _refusal(body: Mapping[str, Any]) -> str | None:
     """Return why a response has no full answer: a filter or a refusal. None if neither."""
-    codes = {
-        (body.get("incomplete_details") or {}).get("reason"),
-        (body.get("error") or {}).get("code"),
-    }
-    if blocked := codes & BLOCKED_CODES:
-        return f"blocked by a filter: {blocked.pop()}"
+    error = body.get("error") or {}
+    cut_off = (body.get("incomplete_details") or {}).get("reason")
+    for code, message in [(error.get("code"), error.get("message")), (cut_off, None)]:
+        if _is_block(code, message):
+            return f"blocked by a filter: {code}"
     parts = [part for item in body.get("output") or [] for part in item.get("content") or []]
     if any(part.get("type") == "refusal" for part in parts):
         return "refused by the model"
     return None
 
 
+def _is_block(code: str | None, message: str | None) -> bool:
+    """True if an error code means that a filter blocked the call.
+
+    `invalid_prompt` can also be a broken request, so its message must name the usage policy.
+    """
+    if code == "invalid_prompt":
+        return "usage policy" in (message or "").lower()
+    return code in BLOCKED_CODES
+
+
 def _is_prose(error: ValidationError) -> bool:
     """True if the model wrote a sentence instead of JSON, for example "I'm sorry, but ...".
 
     gpt-6-luna refuses this way, without a refusal field. JSON that is cut off or does not match
-    the schema starts with a bracket and is another problem.
+    the schema has a bracket and is another problem.
     """
     first = error.errors()[0]
     text = str(first["input"]).lstrip()
-    return first["type"] == "json_invalid" and bool(text) and text[0] not in "{["
+    return first["type"] == "json_invalid" and bool(text) and not set("{[") & set(text)
 
 
 def _require_env(name: str) -> str:

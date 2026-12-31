@@ -385,6 +385,11 @@ def total_refusals(runs: Sequence[CaseRun]) -> int | None:
     return sum(known) if len(known) == len(counts) else None
 
 
+def count_unanswered(runs: Sequence[CaseRun]) -> int:
+    """Count the case runs without an answer, because the model refused twice."""
+    return sum(r.outcome.reasoning == MODEL_REFUSED for r in runs)
+
+
 def _refusals_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
     """Per case: refused LLM calls, and the runs that got no answer because of them."""
     lines = ["## Refusals", ""]
@@ -396,7 +401,8 @@ def _refusals_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
     lines += [
         "Calls that the model refused or a content filter blocked. Every refused call is asked once"
         " more. If that is refused too, the answer is unclear and flagged, and it counts like that"
-        " in all metrics.",
+        " in all metrics. Tokens and cost include refused calls only if the provider"
+        " reported them.",
         "",
         "| id | refused calls | runs with a refusal | runs without an answer |",
         "|---|---|---|---|",
@@ -404,7 +410,7 @@ def _refusals_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
     for case_runs, total in zip(by_case, totals, strict=True):
         if total:
             affected = sum(bool(r.outcome.refusals) for r in case_runs)
-            unanswered = sum(r.outcome.reasoning == MODEL_REFUSED for r in case_runs)
+            unanswered = count_unanswered(case_runs)
             n_runs = len(case_runs)
             lines.append(
                 f"| {case_runs[0].gold.id} | {total} | {affected}/{n_runs}"
