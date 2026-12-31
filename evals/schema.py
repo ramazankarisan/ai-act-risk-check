@@ -21,6 +21,7 @@ __all__ = ["GoldenCase", "Prediction", "ReviewStatus", "RiskClass", "load_golden
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 GOLDEN_V0_PATH = GOLDEN_DIR / "v0.yaml"
+HOLDOUT_PATH = GOLDEN_DIR / "holdout.yaml"  # run it only on a finished version
 
 # Chunk ids written inside free text, e.g. "anx-III-4-a" in "anx-III-4-a; rec-53".
 # Ids start with a number (rec-18, art-5-1-f) or a Roman numeral (anx-III-4-a), so words

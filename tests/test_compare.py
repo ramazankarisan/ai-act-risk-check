@@ -10,7 +10,7 @@ from ai_act_check.risk import RiskClass
 from ai_act_check.verdicts import PossibleClass, Verdict, VerdictClass
 from evals import compare, rewrite_report, run_eval
 from evals.outcomes import Outcome, OutcomeStore, PipelineStats, with_default_citations
-from evals.schema import Prediction
+from evals.schema import HOLDOUT_PATH, Prediction
 
 RIGHT = [case.expected_class for case in CASES]
 MINIMAL = RiskClass.MINIMAL
@@ -42,7 +42,7 @@ def save(path: Path, runs: list[list[RiskClass]], calls: int = 1) -> None:
 
 def test_main_writes_the_comparison(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(run_eval, "REPORTS_DIR", tmp_path)
-    monkeypatch.setattr(compare, "load_golden", lambda: CASES)
+    monkeypatch.setattr(compare, "load_golden", lambda _path: CASES)
     save(tmp_path / "raw" / "old.jsonl", [[MINIMAL, *RIGHT[1:]], [MINIMAL, RIGHT[1], MINIMAL]])
     save(tmp_path / "raw" / "new.jsonl", [RIGHT, [RIGHT[0], MINIMAL, MINIMAL]], calls=2)
 
@@ -66,6 +66,39 @@ def test_main_writes_the_comparison(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert "## Wrong answers of new\n" in report
     assert "### c2: expected high_risk\n\n- **Run 2: minimal, not flagged**: Why." in report
     assert "### c1: expected prohibited\n\n- **Run 1: minimal, not flagged**: Why." in report
+
+
+def test_the_holdout_report_says_how_little_six_cases_prove(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    paths = {HOLDOUT_PATH: CASES}
+    monkeypatch.setattr(run_eval, "REPORTS_DIR", tmp_path)
+    monkeypatch.setattr(compare, "load_golden", lambda path: paths[path])
+    for name in ("old", "new"):
+        save(tmp_path / "raw" / f"{name}.jsonl", [RIGHT])
+
+    compare.main(["old", "new", "--golden", str(HOLDOUT_PATH)])
+
+    report = (tmp_path / "compare-old-new.md").read_text()
+    assert "- Holdout set: 3 cases" in report
+    assert "**Held-out result.**" in report
+    assert "**Only 3 cases**, so one case is about 33 percentage points" in report
+    assert "Not a held-out result" not in report
+
+
+def test_the_comparison_shows_refused_calls_per_case() -> None:
+    refused = outcome("c1", RiskClass.UNCLEAR, calls=1, flagged=True)
+    refused.refusals, refused.reasoning = 2, "model refused"
+    old = [[run_eval.CaseRun(CASES[0], outcome("c1", MINIMAL, calls=1))]]
+    new = [[run_eval.CaseRun(CASES[0], refused)]]
+
+    section = compare._refusals_section(old, new, ("old", "new"))
+
+    assert table_row(section, "c1") == [
+        "c1",
+        "not counted",
+        "2 (1 case runs without an answer)",
+    ]
 
 
 def test_an_incomplete_eval_is_refused(tmp_path: Path) -> None:

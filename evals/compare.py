@@ -4,6 +4,7 @@ Usage, after both evals have run:
 
     uv run python -m evals.compare v0c-10-foundry v1-foundry
 
+Add --golden evals/golden/holdout.yaml for two evals of the holdout set.
 Reads reports/raw/<name>.jsonl for both and writes reports/compare-<old>-<new>.md.
 """
 
@@ -15,7 +16,7 @@ from statistics import fmean
 from evals import run_eval
 from evals.outcomes import read_outcomes, with_default_citations
 from evals.run_eval import CaseRun, compute_metrics, ideal_review_rate, worst_value
-from evals.schema import GoldenCase, load_golden
+from evals.schema import GOLDEN_V0_PATH, HOLDOUT_PATH, GoldenCase, load_golden
 
 
 def load_runs(path: Path, cases: Sequence[GoldenCase]) -> list[list[CaseRun]]:
@@ -53,13 +54,18 @@ def build_report(
     new: Sequence[Sequence[CaseRun]],
     names: tuple[str, str],
     prompts: tuple[str, str],
+    held_out: bool = False,
 ) -> str:
-    """Render the comparison: metrics, every case, cost, and why answers were wrong."""
+    """Render the comparison: metrics, every case, cost, and why answers were wrong.
+
+    `held_out` says that nobody tuned the pipeline on these cases.
+    """
     return "\n\n".join(
         [
-            _header(old, new, prompts, names),
+            _header(old, new, prompts, names, held_out),
             _metrics_section(old, new, names),
             _cases_section(old, new, names),
+            _refusals_section(old, new, names),
             _cost_section(old, new, names),
             _wrong_answers_section(old, names[0]),
             _wrong_answers_section(new, names[1]),
@@ -72,19 +78,32 @@ def _header(
     new: Sequence[Sequence[CaseRun]],
     prompts: tuple[str, str],
     names: tuple[str, str],
+    held_out: bool,
 ) -> str:
     """Title, size and how to read the report."""
+    n_cases = len(old[0])
+    if held_out:
+        kind = (
+            "- **Held-out result.** The rules and prompts were not adjusted on these cases.\n"
+            f"- **Only {n_cases} cases**, so one case is about {100 / n_cases:.0f} percentage"
+            " points of accuracy over all cases, and more in metrics over fewer cases. Small"
+            " differences mean little."
+        )
+    else:
+        kind = (
+            "- **Not a held-out result.** The rules and prompts of the new pipeline were adjusted"
+            " on these golden cases, so new cases can score lower."
+        )
     return "\n".join(
         [
             f"# Comparison: {names[0]} and {names[1]}",
             "",
-            f"- Golden set: {len(old[0])} cases",
+            f"- {'Holdout' if held_out else 'Golden'} set: {n_cases} cases",
             f"- Runs: {len(old)} and {len(new)}",
             f"- Prompt versions: `{prompts[0]}` and `{prompts[1]}`",
             f"- Refused calls: {_refusals(old)} and {_refusals(new)}. A case run without an answer"
             " counts as unclear and flagged in all metrics.",
-            "- **Not a held-out result.** The rules and prompts of the new pipeline were adjusted"
-            " on these golden cases, so new cases can score lower.",
+            kind,
             "- Runs of the same case are not independent: more runs show how stable an answer is,"
             " not how well the pipeline works on other cases.",
         ]
@@ -156,6 +175,19 @@ def _cases_section(
             "|---" * 7 + "|",
             *rows,
         ]
+    )
+
+
+def _refusals_section(
+    old: Sequence[Sequence[CaseRun]], new: Sequence[Sequence[CaseRun]], names: tuple[str, str]
+) -> str:
+    """Per case: the refused calls and the runs without an answer."""
+    rows = [
+        f"| {old_case[0].gold.id} | {_refusals([old_case])} | {_refusals([new_case])} |"
+        for old_case, new_case in zip(zip(*old, strict=True), zip(*new, strict=True), strict=True)
+    ]
+    return "\n".join(
+        ["## Refused calls", "", f"| id | {names[0]} | {names[1]} |", "|---|---|---|", *rows]
     )
 
 
@@ -239,13 +271,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("old", help="name of the first eval, e.g. v0c-10-foundry")
     parser.add_argument("new", help="name of the second eval, e.g. v1-foundry")
+    parser.add_argument("--golden", type=Path, default=GOLDEN_V0_PATH, help="cases of both evals")
     args = parser.parse_args(argv)
-    cases = load_golden()
+    cases = load_golden(args.golden)
     paths = [run_eval.REPORTS_DIR / "raw" / f"{name}.jsonl" for name in (args.old, args.new)]
     old, new = [load_runs(path, cases) for path in paths]
     old_prompt, new_prompt = [prompt_version(read_outcomes(path)[0]) for path in paths]
     out = run_eval.REPORTS_DIR / f"compare-{args.old}-{args.new}.md"
-    report = build_report(old, new, (args.old, args.new), (old_prompt, new_prompt))
+    held_out = args.golden.resolve() == HOLDOUT_PATH.resolve()
+    report = build_report(old, new, (args.old, args.new), (old_prompt, new_prompt), held_out)
     out.write_text(report + "\n", encoding="utf-8")
     print(f"Wrote {out}")
 
