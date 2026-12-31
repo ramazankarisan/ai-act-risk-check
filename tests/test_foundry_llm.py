@@ -93,8 +93,10 @@ def test_complete_json_without_usage_reports_zero_tokens() -> None:
 
 
 def test_complete_json_without_parsed_output_raises_llm_error() -> None:
-    with pytest.raises(LLMError, match="no parsed output"):
+    with pytest.raises(LLMError, match="no parsed output") as caught:
         make_client(body()).complete_json("s", "u", Answer)
+
+    assert not isinstance(caught.value, LLMRefusedError)
 
 
 FILTERED = {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}}
@@ -135,8 +137,10 @@ FLAGGED = "Your prompt was flagged as potentially violating our usage policy."
 def test_a_blocked_call_is_a_refusal(code: str, message: str, status: int) -> None:
     answer = body(status="failed", error={"code": code, "message": message})
 
-    with pytest.raises(LLMRefusedError, match=code):
+    with pytest.raises(LLMRefusedError, match=code) as caught:
         make_client(answer, status).complete_json("s", "u", Answer)
+
+    assert message in str(caught.value)
 
 
 def test_other_openai_errors_do_not_reach_the_core() -> None:

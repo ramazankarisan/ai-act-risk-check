@@ -68,7 +68,7 @@ class FoundryLLMClient:
             )
         except (OpenAIError, AzureError) as error:
             if isinstance(error, APIError) and error.code in BLOCKED_CODES:
-                raise LLMRefusedError(f"blocked by a filter: {error.code}") from error
+                raise LLMRefusedError(f"blocked by a filter: {error.code} {error}") from error
             raise LLMError(f"{type(error).__name__}: {error}") from error
         body = raw.http_response.json()
         usage = _usage(body, (time.perf_counter() - start) * 1000)
@@ -105,7 +105,8 @@ def _refusal(body: Mapping[str, Any]) -> str | None:
         (body.get("error") or {}).get("code"),
     }
     if blocked := codes & BLOCKED_CODES:
-        return f"blocked by a filter: {blocked.pop()}"
+        message = (body.get("error") or {}).get("message", "")
+        return f"blocked by a filter: {blocked.pop()} {message}".rstrip()
     parts = [part for item in body.get("output") or [] for part in item.get("content") or []]
     if any(part.get("type") == "refusal" for part in parts):
         return "refused by the model"
