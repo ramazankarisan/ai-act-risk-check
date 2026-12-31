@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from ai_act_check.corpus import Chunk
 from ai_act_check.ports import LLMClient, Retriever, Usage
+from ai_act_check.refusals import ask_twice
 from ai_act_check.risk import RiskClass
 
 PROMPT_VERSION = "v0c"
@@ -66,10 +67,13 @@ def build_user_prompt(description: str, chunks: list[Chunk]) -> str:
 def classify(
     description: str, llm: LLMClient, retriever: Retriever, top_k: int = 8
 ) -> BaselineResult:
-    """Classify one use-case description with one retrieval and one LLM call."""
+    """Classify one use-case description with one retrieval and one LLM call.
+
+    Raises `LLMRefusedError` if the model refuses twice.
+    """
     chunks = retriever.search(description, top_k=top_k)
     user = build_user_prompt(description, chunks)
-    answer, usage = llm.complete_json(SYSTEM_PROMPT, user, BaselineAnswer)
+    answer, usage = ask_twice(llm, SYSTEM_PROMPT, user, BaselineAnswer)
     return BaselineResult(
         answer=answer, usage=usage, retrieved_ids=[chunk.chunk_id for chunk in chunks]
     )

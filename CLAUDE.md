@@ -70,6 +70,7 @@ Delegation rules:
 | `src/ai_act_check/` | Application package (core, interfaces, adapters, API) |
 | `src/ai_act_check/api.py` | FastAPI app |
 | `src/ai_act_check/ports.py` | `LLMClient`, `Retriever` and `Extractor` Protocols the core depends on |
+| `src/ai_act_check/refusals.py` | `ask_twice`: asks the LLM once more if it refuses; after a second refusal the pipeline answers unclear with a review |
 | `src/ai_act_check/adapters/` | Port implementations: BM25 retriever, Microsoft Foundry LLM client |
 | `src/ai_act_check/baseline.py` | One-call baseline classifier (retrieve, prompt, validate) |
 | `src/ai_act_check/facts.py` | `ExtractedFacts` and the check that every evidence quote is in the description |

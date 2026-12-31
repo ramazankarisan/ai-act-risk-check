@@ -21,6 +21,19 @@ class Usage(BaseModel):
     latency_ms: float
 
 
+class LLMError(Exception):
+    """An LLM call failed. Adapters raise it instead of the errors of their vendor."""
+
+
+class LLMRefusedError(LLMError):
+    """The model refused to answer, or a content filter blocked the prompt or the answer."""
+
+    def __init__(self, message: str, usage: Usage | None = None) -> None:
+        """Keep the usage of the refused call, if the provider reported it."""
+        super().__init__(message)
+        self.usage = usage
+
+
 class LLMClient(Protocol):
     """Anything that turns a prompt into a validated pydantic object."""
 
@@ -29,7 +42,11 @@ class LLMClient(Protocol):
     def complete_json[T: BaseModel](
         self, system: str, user: str, schema: type[T]
     ) -> tuple[T, Usage]:
-        """Send the prompt and return the answer parsed as `schema`, plus usage."""
+        """Send the prompt and return the answer parsed as `schema`, plus usage.
+
+        Raises `LLMRefusedError` if there is no answer because of a refusal or a content filter,
+        and `LLMError` if the call failed for another reason.
+        """
         ...
 
 
@@ -45,5 +62,8 @@ class Extractor(Protocol):
     """Anything that reads the facts about an AI system out of its description."""
 
     def extract(self, description: str) -> ExtractedFacts:
-        """Return the facts; what the description does not say is "unknown"."""
+        """Return the facts; what the description does not say is "unknown".
+
+        Raises `LLMRefusedError` if the model refuses to read the description.
+        """
         ...

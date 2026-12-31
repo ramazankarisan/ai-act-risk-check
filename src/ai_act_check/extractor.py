@@ -5,6 +5,7 @@ Depends only on the `LLMClient` port. Not connected to the baseline yet.
 
 from ai_act_check.facts import GENERATES_CONTENT_DEFINITION, ExtractedFacts, check_evidence
 from ai_act_check.ports import LLMClient
+from ai_act_check.refusals import ask_twice
 
 SYSTEM_PROMPT = f"""\
 You extract facts about an AI system from a use-case description. You do not classify its risk.
@@ -75,8 +76,9 @@ class LLMExtractor:
     def extract(self, description: str) -> ExtractedFacts:
         """Extract the facts; fields with a missing or invented quote get confidence 0.
 
-        Raises the client's error if the LLM output does not match `ExtractedFacts`.
+        Raises `LLMRefusedError` if the model refuses twice, and the client's error if the LLM
+        output does not match `ExtractedFacts`.
         """
         user = f"Description:\n{description}"
-        facts, _usage = self._llm.complete_json(SYSTEM_PROMPT, user, ExtractedFacts)
+        facts, _usage = ask_twice(self._llm, SYSTEM_PROMPT, user, ExtractedFacts)
         return check_evidence(facts, description)

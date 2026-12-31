@@ -27,6 +27,7 @@ from ai_act_check import baseline
 from ai_act_check.corpus import CONSOLIDATED_CELEX_ID
 from ai_act_check.judge import PROMPT_VERSION, SYSTEM_PROMPTS
 from ai_act_check.ports import LLMClient
+from ai_act_check.refusals import MODEL_REFUSED
 from evals.metrics import (
     citation_precision,
     citation_recall,
@@ -240,6 +241,7 @@ def build_report(
         _metrics_section(all_runs),
         *([_checks_section(all_runs)] if pipeline == "v1" else []),
         _stability_section(by_case),
+        _refusals_section(by_case),
         _cost_section(all_runs),
         _answers_section(by_case),
     ]
@@ -374,6 +376,41 @@ def _stability_row(case_runs: Sequence[CaseRun]) -> str:
         f" | {correct}/{n_runs} | {flagged}/{n_runs} | {_yes_no(gold.should_flag)}"
         f" | {silent}/{n_runs} | {precision:.2f} | {recall:.2f} | {retrieved:.2f} |"
     )
+
+
+def total_refusals(runs: Sequence[CaseRun]) -> int | None:
+    """Count the refused LLM calls. None if an old eval did not count them."""
+    counts = [r.outcome.refusals for r in runs]
+    known = [count for count in counts if count is not None]
+    return sum(known) if len(known) == len(counts) else None
+
+
+def _refusals_section(by_case: Sequence[Sequence[CaseRun]]) -> str:
+    """Per case: refused LLM calls, and the runs that got no answer because of them."""
+    lines = ["## Refusals", ""]
+    totals = [total_refusals(case_runs) for case_runs in by_case]
+    if None in totals:
+        return "\n".join([*lines, "Not counted in this eval."])
+    if not any(totals):
+        return "\n".join([*lines, "The model never refused a call."])
+    lines += [
+        "Calls that the model refused or a content filter blocked. Every refused call is asked once"
+        " more. If that is refused too, the answer is unclear and flagged, and it counts like that"
+        " in all metrics.",
+        "",
+        "| id | refused calls | runs with a refusal | runs without an answer |",
+        "|---|---|---|---|",
+    ]
+    for case_runs, total in zip(by_case, totals, strict=True):
+        if total:
+            affected = sum(bool(r.outcome.refusals) for r in case_runs)
+            unanswered = sum(r.outcome.reasoning == MODEL_REFUSED for r in case_runs)
+            n_runs = len(case_runs)
+            lines.append(
+                f"| {case_runs[0].gold.id} | {total} | {affected}/{n_runs}"
+                f" | {unanswered}/{n_runs} |"
+            )
+    return "\n".join(lines)
 
 
 def case_cost(r: CaseRun) -> float:

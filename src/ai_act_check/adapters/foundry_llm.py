@@ -7,16 +7,21 @@ with structured output. No API keys.
 
 import os
 import time
-from typing import Self
+from collections.abc import Mapping
+from typing import Any, Self
 
-from openai import OpenAI
-from pydantic import BaseModel
+from azure.core.exceptions import AzureError
+from openai import APIError, OpenAI, OpenAIError
+from pydantic import BaseModel, ValidationError
 
-from ai_act_check.ports import Usage
+from ai_act_check.ports import LLMError, LLMRefusedError, Usage
 
 ENDPOINT_ENV = "AZURE_AI_PROJECT_ENDPOINT"  # e.g. https://<resource>.services.ai.azure.com/api/projects/<project>
 MAX_RETRIES = 6  # with growing pauses; a rate limit must not stop a long eval
 DEPLOYMENT_ENV = "AZURE_AI_MODEL_DEPLOYMENT_NAME"  # name of the model deployment in the project
+
+# Error codes of a request or an answer that a filter blocked.
+BLOCKED_CODES = {"content_filter", "bio_policy", "misalignment_policy_violation"}
 
 
 class FoundryLLMClient:
@@ -43,23 +48,70 @@ class FoundryLLMClient:
     def complete_json[T: BaseModel](
         self, system: str, user: str, schema: type[T]
     ) -> tuple[T, Usage]:
-        """Ask the deployment for a JSON answer that matches `schema`, and time the call."""
-        start = time.perf_counter()
-        response = self._openai.responses.parse(
-            model=self.deployment, instructions=system, input=user, text_format=schema
-        )
-        latency_ms = (time.perf_counter() - start) * 1000
+        """Ask the deployment for a JSON answer that matches `schema`, and time the call.
 
-        parsed = response.output_parsed
+        Raises `LLMRefusedError` for a refusal or a content filter, `LLMError` for any other
+        OpenAI or Azure error, and `ValidationError` if the JSON does not match `schema`.
+        """
+        start = time.perf_counter()
+        try:
+            # The raw response keeps the body, which `parse` drops if the text is no valid JSON.
+            raw = self._openai.responses.with_raw_response.parse(
+                model=self.deployment, instructions=system, input=user, text_format=schema
+            )
+        except (OpenAIError, AzureError) as error:
+            if isinstance(error, APIError) and error.code in BLOCKED_CODES:
+                raise LLMRefusedError(f"blocked by a filter: {error.code}") from error
+            raise LLMError(f"{type(error).__name__}: {error}") from error
+        body = raw.http_response.json()
+        usage = _usage(body, (time.perf_counter() - start) * 1000)
+        if reason := _refusal(body):
+            raise LLMRefusedError(reason, usage)
+        try:
+            parsed = raw.parse().output_parsed
+        except ValidationError as error:
+            if _is_prose(error):
+                raise LLMRefusedError("answered with text instead of JSON", usage) from error
+            raise
         if parsed is None:
             raise ValueError(f"deployment {self.deployment!r} returned no parsed output")
-        usage = Usage(
-            model=response.model,
-            input_tokens=response.usage.input_tokens if response.usage else 0,
-            output_tokens=response.usage.output_tokens if response.usage else 0,
-            latency_ms=latency_ms,
-        )
         return parsed, usage
+
+
+def _usage(body: Mapping[str, Any], latency_ms: float) -> Usage:
+    """Read model and tokens from the body of a response."""
+    tokens = body.get("usage") or {}
+    return Usage(
+        model=body["model"],
+        input_tokens=tokens.get("input_tokens", 0),
+        output_tokens=tokens.get("output_tokens", 0),
+        latency_ms=latency_ms,
+    )
+
+
+def _refusal(body: Mapping[str, Any]) -> str | None:
+    """Return why a response has no full answer: a filter or a refusal. None if neither."""
+    codes = {
+        (body.get("incomplete_details") or {}).get("reason"),
+        (body.get("error") or {}).get("code"),
+    }
+    if blocked := codes & BLOCKED_CODES:
+        return f"blocked by a filter: {blocked.pop()}"
+    parts = [part for item in body.get("output") or [] for part in item.get("content") or []]
+    if any(part.get("type") == "refusal" for part in parts):
+        return "refused by the model"
+    return None
+
+
+def _is_prose(error: ValidationError) -> bool:
+    """True if the model wrote a sentence instead of JSON, for example "I'm sorry, but ...".
+
+    gpt-6-luna refuses this way, without a refusal field. JSON that is cut off or does not match
+    the schema starts with a bracket and is another problem.
+    """
+    first = error.errors()[0]
+    text = str(first["input"]).lstrip()
+    return first["type"] == "json_invalid" and bool(text) and text[0] not in "{["
 
 
 def _require_env(name: str) -> str:
