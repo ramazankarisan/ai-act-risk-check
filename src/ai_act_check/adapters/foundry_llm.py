@@ -20,8 +20,15 @@ ENDPOINT_ENV = "AZURE_AI_PROJECT_ENDPOINT"  # e.g. https://<resource>.services.a
 MAX_RETRIES = 6  # with growing pauses; a rate limit must not stop a long eval
 DEPLOYMENT_ENV = "AZURE_AI_MODEL_DEPLOYMENT_NAME"  # name of the model deployment in the project
 
-# Error codes of a request or an answer that a filter blocked.
-BLOCKED_CODES = {"content_filter", "bio_policy", "misalignment_policy_violation"}
+# Error codes of a request or an answer that a filter blocked. OpenAI sends `invalid_prompt` with
+# different wordings, so its message is not checked: if in doubt, a human decides.
+BLOCKED_CODES = {
+    "content_filter",
+    "invalid_prompt",
+    "bio_policy",
+    "cyber_policy",
+    "misalignment_policy_violation",
+}
 
 
 class FoundryLLMClient:
@@ -60,7 +67,7 @@ class FoundryLLMClient:
                 model=self.deployment, instructions=system, input=user, text_format=schema
             )
         except (OpenAIError, AzureError) as error:
-            if isinstance(error, APIError) and _is_block(error.code, error.message):
+            if isinstance(error, APIError) and error.code in BLOCKED_CODES:
                 raise LLMRefusedError(f"blocked by a filter: {error.code}") from error
             raise LLMError(f"{type(error).__name__}: {error}") from error
         body = raw.http_response.json()
@@ -76,7 +83,7 @@ class FoundryLLMClient:
                 raise LLMRefusedError("answered with text instead of JSON", usage) from error
             raise
         if parsed is None:
-            raise ValueError(f"deployment {self.deployment!r} returned no parsed output")
+            raise LLMError(f"deployment {self.deployment!r} returned no parsed output")
         return parsed, usage
 
 
@@ -93,36 +100,27 @@ def _usage(body: Mapping[str, Any], latency_ms: float) -> Usage:
 
 def _refusal(body: Mapping[str, Any]) -> str | None:
     """Return why a response has no full answer: a filter or a refusal. None if neither."""
-    error = body.get("error") or {}
-    cut_off = (body.get("incomplete_details") or {}).get("reason")
-    for code, message in [(error.get("code"), error.get("message")), (cut_off, None)]:
-        if _is_block(code, message):
-            return f"blocked by a filter: {code}"
+    codes = {
+        (body.get("incomplete_details") or {}).get("reason"),
+        (body.get("error") or {}).get("code"),
+    }
+    if blocked := codes & BLOCKED_CODES:
+        return f"blocked by a filter: {blocked.pop()}"
     parts = [part for item in body.get("output") or [] for part in item.get("content") or []]
     if any(part.get("type") == "refusal" for part in parts):
         return "refused by the model"
     return None
 
 
-def _is_block(code: str | None, message: str | None) -> bool:
-    """True if an error code means that a filter blocked the call.
-
-    `invalid_prompt` can also be a broken request, so its message must name the usage policy.
-    """
-    if code == "invalid_prompt":
-        return "usage policy" in (message or "").lower()
-    return code in BLOCKED_CODES
-
-
 def _is_prose(error: ValidationError) -> bool:
     """True if the model wrote a sentence instead of JSON, for example "I'm sorry, but ...".
 
     gpt-6-luna refuses this way, without a refusal field. JSON that is cut off or does not match
-    the schema has a bracket and is another problem.
+    the schema has a `{` or starts with `[`, and is another problem.
     """
     first = error.errors()[0]
     text = str(first["input"]).lstrip()
-    return first["type"] == "json_invalid" and bool(text) and not set("{[") & set(text)
+    return first["type"] == "json_invalid" and bool(text) and "{" not in text and text[0] != "["
 
 
 def _require_env(name: str) -> str:

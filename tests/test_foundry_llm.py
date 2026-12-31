@@ -92,8 +92,8 @@ def test_complete_json_without_usage_reports_zero_tokens() -> None:
     assert usage.output_tokens == 0
 
 
-def test_complete_json_without_parsed_output_raises_value_error() -> None:
-    with pytest.raises(ValueError, match="no parsed output"):
+def test_complete_json_without_parsed_output_raises_llm_error() -> None:
+    with pytest.raises(LLMError, match="no parsed output"):
         make_client(body()).complete_json("s", "u", Answer)
 
 
@@ -125,6 +125,9 @@ FLAGGED = "Your prompt was flagged as potentially violating our usage policy."
     [
         ("content_filter", "The response was filtered"),
         ("bio_policy", "Blocked"),
+        ("cyber_policy", "Blocked"),
+        ("misalignment_policy_violation", "Blocked"),
+        ("invalid_prompt", "We've limited access to this content for safety reasons."),
         ("invalid_prompt", FLAGGED),
     ],
 )
@@ -134,16 +137,6 @@ def test_a_blocked_call_is_a_refusal(code: str, message: str, status: int) -> No
 
     with pytest.raises(LLMRefusedError, match=code):
         make_client(answer, status).complete_json("s", "u", Answer)
-
-
-@pytest.mark.parametrize("status", [200, 400])
-def test_an_invalid_prompt_without_a_policy_is_no_refusal(status: int) -> None:
-    answer = body(status="failed", error={"code": "invalid_prompt", "message": "Too long"})
-
-    with pytest.raises(LLMError, match="Too long") as caught:
-        make_client(answer, status).complete_json("s", "u", Answer)
-
-    assert not isinstance(caught.value, LLMRefusedError)
 
 
 def test_other_openai_errors_do_not_reach_the_core() -> None:
@@ -165,6 +158,20 @@ def test_azure_sign_in_errors_do_not_reach_the_core() -> None:
         FoundryLLMClient(openai, "my-deployment").complete_json("s", "u", Answer)
 
 
+def test_a_failed_response_with_another_code_is_no_refusal() -> None:
+    failed = body(status="failed", error={"code": "server_error", "message": "Try later"})
+
+    with pytest.raises(LLMError, match="server_error: Try later") as caught:
+        make_client(failed).complete_json("s", "u", Answer)
+
+    assert not isinstance(caught.value, LLMRefusedError)
+
+
+def test_a_refusal_may_contain_square_brackets() -> None:
+    with pytest.raises(LLMRefusedError):
+        make_client(body(text("I can't classify this [system]."))).complete_json("s", "u", Answer)
+
+
 def test_a_sentence_cut_off_by_the_token_limit_is_not_a_refusal() -> None:
     cut_off = body(text("The use"), incomplete_details={"reason": "max_output_tokens"})
 
@@ -172,7 +179,7 @@ def test_a_sentence_cut_off_by_the_token_limit_is_not_a_refusal() -> None:
         make_client(cut_off).complete_json("s", "u", Answer)
 
 
-@pytest.mark.parametrize("wrong", ['{"lab', '{"other": 1}', "", 'Here: {"label": "ok"}'])
+@pytest.mark.parametrize("wrong", ['{"lab', '{"other": 1}', "", 'Here: {"label": "ok"}', '["lab'])
 def test_broken_json_is_not_a_refusal(wrong: str) -> None:
     with pytest.raises(ValidationError):
         make_client(body(text(wrong))).complete_json("s", "u", Answer)
