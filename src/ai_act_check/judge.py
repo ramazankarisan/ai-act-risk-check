@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from ai_act_check.baseline import format_chunk
 from ai_act_check.corpus import Chunk
 from ai_act_check.ports import LLMClient, Usage
+from ai_act_check.refusals import ask_twice
 from ai_act_check.targeted_retrieval import ChunkOrigin, RetrievalResult
 from ai_act_check.verdicts import OTHER, Verdict
 
@@ -134,6 +135,9 @@ def judge(
     llm: LLMClient,
     prompt_version: str = PROMPT_VERSION,
 ) -> tuple[JudgeAnswer, Usage]:
-    """Ask the LLM once for the verdicts of all groups. The answer is not checked yet."""
+    """Ask the LLM for the verdicts of all groups in one call. The answer is not checked yet.
+
+    Raises `LLMRefusedError` if the model refuses twice.
+    """
     system = SYSTEM_PROMPTS[prompt_version]
-    return llm.complete_json(system, build_user_prompt(description, groups), JudgeAnswer)
+    return ask_twice(llm, system, build_user_prompt(description, groups), JudgeAnswer)

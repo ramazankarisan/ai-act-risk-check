@@ -21,7 +21,9 @@ from ai_act_check.pipeline import (
     default_citations,
     run_pipeline,
 )
-from ai_act_check.ports import LLMClient, Retriever, Usage
+from ai_act_check.ports import LLMClient, LLMRefusedError, Retriever, Usage
+from ai_act_check.refusals import MODEL_REFUSED
+from ai_act_check.risk import RiskClass
 from ai_act_check.verdicts import OTHER, Verdict, combine_verdicts
 from evals.criteria import load_criteria
 from evals.schema import GoldenCase, Prediction
@@ -46,24 +48,32 @@ class Outcome(BaseModel):
     stats: PipelineStats | None = None  # only for pipeline v1
     verdicts: list[Verdict] = Field(default_factory=list)  # all of them; only for pipeline v1
     default_citations: list[str] = Field(default_factory=list)  # cited by the code, not the judge
+    refusals: int | None = None  # refused LLM calls, also if the second try worked; old: None
 
 
 type Classifier = Callable[[GoldenCase], Outcome]
 
 
 class UsageRecorder:
-    """An `LLMClient` that passes every call on and keeps its usage."""
+    """An `LLMClient` that passes every call on, keeps its usage and counts the refusals."""
 
     def __init__(self, llm: LLMClient) -> None:
         """Wrap a real or fake client."""
         self._llm = llm
         self.usages: list[Usage] = []
+        self.refusals = 0
 
     def complete_json[T: BaseModel](
         self, system: str, user: str, schema: type[T]
     ) -> tuple[T, Usage]:
-        """Call the wrapped client and remember the usage."""
-        answer, usage = self._llm.complete_json(system, user, schema)
+        """Call the wrapped client and remember the usage, also of a refused call."""
+        try:
+            answer, usage = self._llm.complete_json(system, user, schema)
+        except LLMRefusedError as error:
+            self.refusals += 1
+            if error.usage:
+                self.usages.append(error.usage)
+            raise
         self.usages.append(usage)
         return answer, usage
 
@@ -72,7 +82,13 @@ def baseline_classifier(llm: LLMClient, retriever: Retriever, top_k: int = 8) ->
     """Pipeline v0: one search and one LLM call."""
 
     def run(gold: GoldenCase) -> Outcome:
-        result = classify(gold.description, llm, retriever, top_k=top_k)
+        recorder = UsageRecorder(llm)
+        try:
+            result = classify(gold.description, recorder, retriever, top_k=top_k)
+        except LLMRefusedError:
+            retrieved = [c.chunk_id for c in retriever.search(gold.description, top_k=top_k)]
+            outcome = refused_outcome(gold.id, recorder.usages, retrieved)
+            return outcome.model_copy(update={"refusals": recorder.refusals})
         prediction = Prediction(
             case_id=gold.id,
             predicted_class=result.answer.risk_class,
@@ -81,7 +97,10 @@ def baseline_classifier(llm: LLMClient, retriever: Retriever, top_k: int = 8) ->
             retrieved_articles=result.retrieved_ids,
         )
         return Outcome(
-            prediction=prediction, reasoning=result.answer.reasoning, usages=[result.usage]
+            prediction=prediction,
+            reasoning=result.answer.reasoning,
+            usages=recorder.usages,
+            refusals=recorder.refusals,
         )
 
     return run
@@ -99,7 +118,8 @@ def pipeline_classifier(
         extractor = LLMExtractor(recorder)
         nodes = Nodes(extractor, retriever, recorder, criteria, chunks_by_id, prompt_version)
         result = run_pipeline(gold.description, build_pipeline(nodes))
-        return pipeline_outcome(gold.id, result, recorder.usages)
+        outcome = pipeline_outcome(gold.id, result, recorder.usages)
+        return outcome.model_copy(update={"refusals": recorder.refusals})
 
     return run
 
@@ -107,6 +127,8 @@ def pipeline_classifier(
 def pipeline_outcome(case_id: str, result: PipelineResult, usages: list[Usage]) -> Outcome:
     """Turn a pipeline result into an outcome. The reasoning is that of the deciding verdicts."""
     verification = result.verification
+    if verification is None:
+        return refused_outcome(case_id, usages, [item.chunk.chunk_id for item in result.chunks])
     deciding = [
         verdict
         for verdict in verification.verdicts
@@ -147,6 +169,17 @@ def with_default_citations(outcome: Outcome) -> Outcome:
         return outcome
     cited = prediction.model_copy(update={"cited_articles": prediction.cited_articles + added})
     return outcome.model_copy(update={"prediction": cited, "default_citations": added})
+
+
+def refused_outcome(case_id: str, usages: list[Usage], retrieved: list[str]) -> Outcome:
+    """The outcome of a case that the model refused twice: unclear, and a human decides."""
+    prediction = Prediction(
+        case_id=case_id,
+        predicted_class=RiskClass.UNCLEAR,
+        flagged=True,
+        retrieved_articles=retrieved,
+    )
+    return Outcome(prediction=prediction, reasoning=MODEL_REFUSED, usages=usages)
 
 
 class OutcomeStore:

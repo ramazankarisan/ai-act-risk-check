@@ -81,12 +81,19 @@ def _header(
             f"- Golden set: {len(old[0])} cases",
             f"- Runs: {len(old)} and {len(new)}",
             f"- Prompt versions: `{prompts[0]}` and `{prompts[1]}`",
+            f"- Refused calls: {_refusals(old)} and {_refusals(new)}",
             "- **Not a held-out result.** The rules and prompts of the new pipeline were adjusted"
             " on these golden cases, so new cases can score lower.",
             "- Runs of the same case are not independent: more runs show how stable an answer is,"
             " not how well the pipeline works on other cases.",
         ]
     )
+
+
+def _refusals(runs: Sequence[Sequence[CaseRun]]) -> str:
+    """The number of refused calls of an eval, or that it was not counted."""
+    total = run_eval.total_refusals([r for run in runs for r in run])
+    return "not counted" if total is None else str(total)
 
 
 def _metrics_section(

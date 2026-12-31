@@ -4,8 +4,9 @@ The graph depends only on the ports, so tests pass in fakes and the eval real ad
 "extract" and "judge" call an LLM.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import TypedDict
 from uuid import uuid4
 
@@ -17,7 +18,8 @@ from pydantic import BaseModel
 from ai_act_check.corpus import Chunk
 from ai_act_check.facts import ExtractedFacts
 from ai_act_check.judge import PROMPT_VERSION, JudgeAnswer, build_groups, judge
-from ai_act_check.ports import Extractor, LLMClient, Retriever, Usage
+from ai_act_check.ports import Extractor, LLMClient, LLMRefusedError, Retriever, Usage
+from ai_act_check.refusals import MODEL_REFUSED
 from ai_act_check.risk import RiskClass
 from ai_act_check.rules import Criterion, CriterionMatch, match_criteria
 from ai_act_check.targeted_retrieval import (
@@ -42,6 +44,7 @@ class PipelineState(TypedDict, total=False):
     judge_usage: Usage
     verification: Verification
     decision: Decision
+    refused_step: str  # "extract" or "judge"; only if the model refused twice
 
 
 type PipelineGraph = CompiledStateGraph[PipelineState, None, PipelineState, PipelineState]
@@ -56,11 +59,13 @@ class PipelineResult(BaseModel):
     caused_by: list[str]  # if unclear: criterion ids of the verdicts that caused it
     citations: list[str]
     default_citations: list[str]  # the citations that this code added, not the judge
-    facts: ExtractedFacts
+    facts: ExtractedFacts | None  # None if the model refused to extract them
     matches: list[CriterionMatch]
     chunks: list[RetrievedChunk]
-    verification: Verification  # the verdicts, and what was wrong with the judge's answer
-    judge_usage: Usage
+    verification: Verification | None  # the checked verdicts; None if the model refused
+    judge_usage: Usage | None  # None if the model refused
+    reason: str | None = None  # `MODEL_REFUSED` if there is no answer, otherwise None
+    refused_step: str | None = None  # "extract" or "judge"
 
 
 @dataclass(frozen=True)
@@ -76,7 +81,10 @@ class Nodes:
 
     def extract(self, state: PipelineState) -> PipelineState:
         """Read the facts out of the description."""
-        return {"facts": self.extractor.extract(state["description"])}
+        try:
+            return {"facts": self.extractor.extract(state["description"])}
+        except LLMRefusedError:
+            return _refused("extract")
 
     def rules(self, state: PipelineState) -> PipelineState:
         """Find the rules that match the facts."""
@@ -96,7 +104,10 @@ class Nodes:
     def judge(self, state: PipelineState) -> PipelineState:
         """Ask the LLM for one verdict per group."""
         groups = build_groups(state["retrieval"])
-        answer, usage = judge(state["description"], groups, self.llm, self.prompt_version)
+        try:
+            answer, usage = judge(state["description"], groups, self.llm, self.prompt_version)
+        except LLMRefusedError:
+            return _refused("judge")
         return {"answer": answer, "judge_usage": usage}
 
     def verify(self, state: PipelineState) -> PipelineState:
@@ -109,8 +120,14 @@ class Nodes:
         return {"decision": combine_verdicts(state["verification"].verdicts)}
 
 
+def _refused(step: str) -> PipelineState:
+    """What a node returns if the model refused twice: a human has to decide."""
+    decision = Decision(risk_class=RiskClass.UNCLEAR, needs_review=True, caused_by=[])
+    return {"decision": decision, "refused_step": step}
+
+
 def build_pipeline(nodes: Nodes) -> PipelineGraph:
-    """Connect the nodes one after another."""
+    """Connect the nodes one after another. A refusal ends the graph early."""
     steps = {
         "extract": nodes.extract,
         "rules": nodes.rules,
@@ -120,13 +137,20 @@ def build_pipeline(nodes: Nodes) -> PipelineGraph:
         "combine": nodes.combine,
     }
     graph = StateGraph(PipelineState)
-    previous = START
     for name, step in steps.items():
         graph.add_node(name, step)
-        graph.add_edge(previous, name)
-        previous = name
-    graph.add_edge(previous, END)
+    graph.add_edge(START, "extract")
+    for name, following in pairwise([*steps, END]):
+        if name in ("extract", "judge"):  # the steps that ask the model
+            graph.add_conditional_edges(name, _next_step(following), [following, END])
+        else:
+            graph.add_edge(name, following)
     return graph.compile()
+
+
+def _next_step(following: str) -> Callable[[PipelineState], str]:
+    """Return the choice after a step that asks the model: go on, or end after a refusal."""
+    return lambda state: END if "refused_step" in state else following
 
 
 def run_pipeline(description: str, pipeline: PipelineGraph) -> PipelineResult:
@@ -136,8 +160,8 @@ def run_pipeline(description: str, pipeline: PipelineGraph) -> PipelineResult:
     with tracing_context(enabled=False):
         state = pipeline.invoke({"trace_id": str(uuid4()), "description": description})
     decision: Decision = state["decision"]
-    verification: Verification = state["verification"]
-    judged = final_citations(decision, verification.verdicts)
+    verification: Verification | None = state.get("verification")
+    judged = final_citations(decision, verification.verdicts if verification else [])
     default = default_citations(decision.risk_class, judged)
     return PipelineResult(
         trace_id=state["trace_id"],
@@ -146,11 +170,13 @@ def run_pipeline(description: str, pipeline: PipelineGraph) -> PipelineResult:
         caused_by=list(dict.fromkeys(decision.caused_by)),
         citations=judged + default,
         default_citations=default,
-        facts=state["facts"],
-        matches=state["matches"],
-        chunks=state["retrieval"].chunks,
+        facts=state.get("facts"),
+        matches=state.get("matches", []),
+        chunks=state["retrieval"].chunks if "retrieval" in state else [],
         verification=verification,
-        judge_usage=state["judge_usage"],
+        judge_usage=state.get("judge_usage"),
+        reason=MODEL_REFUSED if "refused_step" in state else None,
+        refused_step=state.get("refused_step"),
     )
 
 

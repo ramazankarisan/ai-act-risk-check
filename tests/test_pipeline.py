@@ -134,6 +134,7 @@ def test_graph_result_has_the_full_trace(decide_prohibited: list[Sequence[Verdic
         ("art-5-1-f", "rule"),
         ("hit-1", "search"),
     ]
+    assert result.verification and result.judge_usage
     assert [v.criterion_id for v in result.verification.verdicts] == ["emotions", "other"]
     assert result.verification.removed_citations == {"emotions": ["art-99"]}
     assert result.judge_usage.model == "gpt-test"
