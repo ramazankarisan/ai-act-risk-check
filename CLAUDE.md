@@ -21,7 +21,7 @@ uv run python scripts/download_ai_act.py        # fetch both AI Act HTML version
 uv run python -m ai_act_check.corpus            # build data/corpus/ai_act_chunks.jsonl
 uv run python -m scripts.corpus_diff            # compare 2024 text with law in force -> reports/corpus-diff.md
 uv run --env-file .env python -m evals.run_eval --provider foundry --runs 3 --tag v0c  # eval baseline (needs az login)
-uv run --env-file .env python -m evals.run_eval --provider foundry --pipeline v1 --runs 10 --workers 2 --tag v1.1  # eval pipeline v1; --resume continues, --prompt v1 uses the old judge prompt
+uv run --env-file .env python -m evals.run_eval --provider foundry --pipeline v1 --runs 10 --workers 2 --tag v1.2  # eval pipeline v1; --resume continues, --prompt picks an older judge prompt (v1, v1.1)
 uv run python -m evals.compare v0c-10-foundry v1-foundry  # compare two saved evals -> reports/compare-*.md
 uv run python -m evals.rewrite_report v1-foundry  # write a report again from its saved runs, no LLM calls
 uv run --env-file .env python -m evals.run_retrieval --provider foundry --runs 3 --tag v1  # recall of rules + search, no judge
